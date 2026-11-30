@@ -1,0 +1,115 @@
+{
+  "schema": "research_acquisition_evidence_v2",
+  "created_date_utc": "2026-11-30",
+  "external_base": "scratch/mission_platform_v2/application",
+  "scope": "Previously characterized public development and training inputs. Offline retrieval of archived device packets. All new neural executions used CPU.",
+  "new_physical_execution": false,
+  "independent_biological_validation": false,
+  "source": {
+    "training_preparation": "a2109ab5d451118eea9b984ce168e213718878db",
+    "cpu_adapters": "57f3e5f9d8f9e8af6f7de510a6e3074bbc6a12b6",
+    "staged_windows_application": "0168e76cff8ba083d251bcb218272cf8c15f031a",
+    "prospective_hardware_smoke": "76b3b80b2f189c6f6b27d43af960b00f53084efc"
+  },
+  "studies": {
+    "NASA": {
+      "accession": "OSD-366",
+      "doi": "10.26030/v8w4-rg83",
+      "terms": "NASA BPS microscopy unrestricted public use",
+      "original_training_manifest_sha256": "79aef81e921a723187d73cef5151ff9b943ad486d7e83af19daf063a5b5a1489",
+      "training_indices": [
+        0,
+        4,
+        48,
+        52,
+        96,
+        100,
+        144,
+        148
+      ]
+    },
+    "DNAi": {
+      "accession": "Zenodo 18868353",
+      "terms": "CC BY 4.0",
+      "fields": [
+        "1__tile_4",
+        "2__tile_9",
+        "16__tile_5"
+      ]
+    }
+  },
+  "results": {
+    "raw_nasa_cpu": {
+      "per_model_images": 8,
+      "training_sources": 4,
+      "FP32_models": [
+        "R1 v2",
+        "ResNet18 female fold"
+      ],
+      "max_absolute_prediction_change_against_original_input": 0,
+      "model_loads_per_batch": 1,
+      "mean_inference_ms": {
+        "r1": 2.536,
+        "resnet18": 22.869525
+      }
+    },
+    "raw_dnai_cpu": {
+      "fields": 3,
+      "model_loads": 1,
+      "input_arrays_exact": 27,
+      "logit_files_exact": 27,
+      "class_pixels_exact": 3145728,
+      "valid_fiber_counts": [
+        14,
+        11,
+        11
+      ],
+      "host_to_files_seconds": [
+        1531.443304,
+        2.391623,
+        2.756197
+      ],
+      "batch_wall_seconds": 1551.737441
+    },
+    "resnet_historical_packet_check": {
+      "training_images": 8,
+      "packed_inputs_exact": 8,
+      "decoded_device_outputs_exact": 8,
+      "fp32_to_archived_device_mean_abs_foci_per_nucleus": 0.00409017503261566,
+      "fp32_to_archived_device_max_abs_foci_per_nucleus": 0.0184290409088135
+    },
+    "spotiflow_historical_packet_check": {
+      "training_images": 47,
+      "packed_inputs_exact": 47,
+      "decoded_head_tensors_exact": 47,
+      "fp32_to_archived_device_identical_target_counts": 44,
+      "fp32_to_archived_device_mean_abs_over_four_heads": 0.033936331240880704,
+      "fp32_to_archived_device_max_abs_over_four_heads": 3.849167823791504
+    },
+    "prospective_smoke": {
+      "case_id": "BPSR1V2D_01501",
+      "expected_word": 7520,
+      "expected_decoded": 0.6950960159301758,
+      "offline_preflight_elapsed_ms": 1421.954,
+      "observed_utc": "2026-11-30T02:07:38.751687Z",
+      "model_uploads": 0
+    }
+  },
+  "sha256": {
+    "audit.json": "6fdbb359098410258b7480beb62939e5e646c153cdc0c35543d85e5500dd3249",
+    "burden_preparation/receipt.json": "8573977488422c393ca8512f77ff30b8ca47c67306f61929b90e8554935c838c",
+    "burden_preparation_scalar/receipt.json": "8ca6f002cdc6c4a4d8c76af7cbc63206d2274e2c09d5be964efbd9e97fe36beb",
+    "comparison_resnet.json": "4b84dde824d5709c7f470dc38e3ac265e7c4d94aec3eb77036d0b782d2d63f46",
+    "comparison_spot.json": "20a0274bae3fa809abce422ff8754b79300291ef01135e40683c3133d6713123",
+    "r1/receipt.json": "a404a8ef0556d26f5d02e12fa29bb09e175e7d8d75e8e908dcb9d7214b3d13f4",
+    "resnet/receipt.json": "88854947aff23d9ded773d07ad47ca3711829b0a7f57710b5bdf279fa3ece99c",
+    "fiber/receipt.json": "3bbed4eec66b189e80b5c0dcb6f2594da033b03df745b589a36565a29ccc258b",
+    "stable_release_r1/receipt.json": "c64c2d4097cfb805a4b3990081a85d824d34a39a2ea0bba3b4cb7f8dd7fb2cce",
+    "offline_usb_r1/receipt.json": "67280c6e69d738c47fe0606d129c059f35a9f500399877c5670bedb5dc0bf245",
+    "offline_usb_resnet/receipt.json": "de40a6e7efd35930d8080f0dbdd64b6d57d894ba8171e2cef9f67431b7ea934d",
+    "offline_usb_spot/receipt.json": "9afa40393a0074491a080b4f3a601d353382305e608cd97b43c4c2330e14205a",
+    "stable_one_crop_preflight/smoke.json": "12e51b348fd5af32a8409dd38d8a89090324d1d1ad5114c5e1a169aca9e7bb44",
+    "releases/76b3b80b2f189c6f6b27d43af960b00f53084efc/source.zip": "a91592473d54828be0eba04adda800ed509184f7f17c6adee2ea94877a025e45",
+    "package_0168e76/radiation_edge_ai-0.1.0.dev0-py3-none-any.whl": "22c62e3f2831a0e8f16a857454d9c207d53093457e670622c1ac66eb02f6ff04"
+  }
+}
