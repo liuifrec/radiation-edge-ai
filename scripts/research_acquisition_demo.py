@@ -48,9 +48,11 @@ def prepare(root, out):
     _table(out/"fields.csv",list(fields[0]),fields)
 
 
-def audit(root, runs):
+def audit(root, runs, subset=None):
     results = {}
     for model, name in ((NASA,"r1"),(RESNET16,"resnet"),(DNAI,"fiber")):
+        if subset and name not in subset:
+            continue
         run = runs/name
         state = json.loads((run/"receipt.json").read_bytes())
         if state["model"] != model or state["status"] != "complete" or state["attempts"][0]["model_loads"] != 1:
@@ -90,7 +92,7 @@ def audit(root, runs):
             summary["passed"]=len(fields)==len(ARCHIVES) and all(f["input_words_exact"]==f["raw_logit_files_exact"]==9 and
                 f["mask_pixels_different"]==0 and f["valid_fibers"]==f["archived_count"] for f in fields)
         results[model]=summary
-    dest = runs/"audit.json"
+    dest = runs/("audit_"+"_".join(subset)+".json" if subset else "audit.json")
     if dest.exists():
         raise FileExistsError(dest)
     _json(dest, results)
@@ -101,7 +103,11 @@ def audit(root, runs):
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action",choices=("prepare","audit"))
+    parser.add_argument("--only", nargs="+", choices=("r1","resnet","fiber"), help="Audit named completed runs")
     for key in ("data-root","out"):
         parser.add_argument("--"+key,type=Path,required=True)
     args=parser.parse_args()
-    (prepare if args.action=="prepare" else audit)(args.data_root.resolve(),args.out.resolve())
+    if args.action=="prepare":
+        prepare(args.data_root.resolve(),args.out.resolve())
+    else:
+        audit(args.data_root.resolve(),args.out.resolve(),args.only)
