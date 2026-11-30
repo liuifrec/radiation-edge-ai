@@ -15,8 +15,8 @@ MOBILENET = "nasa-mobilenetv2"
 RESNET16 = "nasa-resnet18-female@neural16"
 RUN_BACKENDS = {NASA: ("kl720",), DNAI: ("kl720",), SPOT: ("pytorch", "onnx", "kl720")}
 # Research workspace contracts are distinct from the legacy deployment-run command.
-RESEARCH_BACKENDS = {NASA: ("onnx",), DNAI: (),
-                     SPOT: ("onnx", "pytorch", "kl720"), RESNET16: ()}
+RESEARCH_BACKENDS = {NASA: ("onnx", "kl720"), DNAI: ("onnx",),
+                     SPOT: ("onnx", "pytorch", "kl720"), RESNET16: ("onnx", "kl720")}
 FROZEN_BACKENDS = {model: ("archive", "onnx", "kl720") if model == DNAI else ("archive", "kl720")
                    for model in RESEARCH_BACKENDS}
 
