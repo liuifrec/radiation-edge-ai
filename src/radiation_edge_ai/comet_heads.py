@@ -75,6 +75,41 @@ def array_sha(array):
     return digest(np.ascontiguousarray(array).view(np.uint8))
 
 
+def numerical_runtime():
+    """Bind actual decoder and mask-processing files to the pinned wheel's RECORD."""
+    from base64 import urlsafe_b64encode
+    from importlib.metadata import distribution, version
+
+    required = {
+        "ultralytics": "8.3.226",
+        "torch": "2.5.1+cu121",
+        "torchvision": "0.20.1+cu121",
+        "onnx": "1.17.0",
+        "onnxruntime": "1.20.1",
+    }
+    versions = {name: version(name) for name in required}
+    if versions != required:
+        raise ValueError(f"The frozen numerical runtime differs: {versions}")
+    dist = distribution("ultralytics")
+    entries = {str(f): f for f in dist.files}
+    hashes = {}
+    for name in (
+        "ultralytics/nn/modules/head.py",
+        "ultralytics/nn/modules/block.py",
+        "ultralytics/models/yolo/segment/predict.py",
+        "ultralytics/utils/nms.py",
+        "ultralytics/utils/ops.py",
+        "ultralytics/utils/tal.py",
+    ):
+        entry = entries[name]
+        sha = file_hash(dist.locate_file(entry))
+        encoded = urlsafe_b64encode(bytes.fromhex(sha)).decode().rstrip("=")
+        if not entry.hash or entry.hash.mode != "sha256" or entry.hash.value != encoded:
+            raise ValueError(f"Installed source differs from the pinned distribution: {name}")
+        hashes[name] = sha
+    return {"versions": versions, "verified_release_source_sha256": hashes}
+
+
 def host_masks(predictor, inputs, host_image, dense, prototype):
     import torch
 
@@ -100,6 +135,7 @@ def audit(assets, policy_path, manifest_path, output):
     import torch
     from torchvision.transforms.functional import to_tensor
 
+    runtime = numerical_runtime()
     source = (assets / "COMPASS").resolve()
     original = assets / "onnx_v1" / "compass_yolo11x_seg.onnx"
     policy, manifest = frozen_inputs(assets, policy_path, manifest_path, original)
@@ -306,6 +342,7 @@ def audit(assets, policy_path, manifest_path, output):
         output / "head_receipt.json",
         {
             "schema": policy["version"],
+            "runtime": runtime,
             "passed": passed,
             "policy_sha256_lf": POLICY_SHA,
             "manifest_sha256": file_hash(manifest_path),
@@ -317,7 +354,9 @@ def audit(assets, policy_path, manifest_path, output):
             "torch": torch.__version__,
             "onnxruntime": ort.__version__,
             "onnx": onnx.__version__,
-            "torch_threads": 4,
+            "requested_torch_threads_before_predictor": 4,
+            "torch_threads_at_receipt": torch.get_num_threads(),
+            "ort_intra_op_threads": options.intra_op_num_threads,
             "operators": ops,
             "memory": {
                 "float_initializer_elements": float_initializers,

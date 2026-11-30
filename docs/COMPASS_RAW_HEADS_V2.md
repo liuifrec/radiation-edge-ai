@@ -4,6 +4,8 @@ The released YOLO11x-seg weights, first six-field native receipt and three histo
 
 The eight numerical witnesses were drawn from the original DeepComet **training** split, four from each difficulty stratum. Their input tensors were captured from the actual native forward. The public biological demonstration uses the next eight **test** fields per stratum after the original three. The 30 image SHA256 values across the original six, fresh engineering eight and fresh public sixteen were distinct. The latter sixteen contain 102 annotated instances. Source independence and quantitative tail-DNA accuracy require additional reference data. [Dataset and CC BY-NC-SA 4.0 license](https://zenodo.org/records/6395303)
 
+The split names describe the deposited archive. The pretrained checkpoint identifies a private training YAML path, so complete image-level training membership for the released COMPASS network remains unverified. The image repository supplies instance contours and head landmarks. It provides neither per-cell tail-DNA assay reference values nor a calibrated radiation exposure/time series for this demonstration.
+
 The full decoded graph and raw-head graph have separate identities and gate decisions. On each fresh engineering input the program checks every finite raw and decoded FP32 scalar with `abs(error) <= 0.0001 + 0.0001*abs(native)`. Native raw tensors must reproduce native decoded floats bitwise. Native segmentation postprocessing must reproduce the original ordered IDs and binary masks before it can compare the candidate. The candidate must retain the same counts, classes and binary masks. The raw tensors, decoded outputs, packed masks and per-output exception coordinates stay in the external evidence directory.
 
 The supplementary arithmetic probe copies all 43 original ONNX decoder operators and their constants, stopping at the three raw feature levels and concatenated mask coefficients. It runs the original decoder on native raw tensors and on raw-graph ORT tensors. Its per-coordinate difference decomposition records the decoder change with inputs held fixed, upstream change with decoder held fixed, and the residual between split and original graph execution. Zero-logit synthetic controls gave widths of 120, 240 and 480 network-input pixels on the three strides and a class probability of 0.5.
@@ -28,6 +30,8 @@ New-Item -ItemType Directory -Force $env:YOLO_CONFIG_DIR | Out-Null
 & $py -m radiation_edge_ai.comet_public_figure "$run\public-test-v2.json" "$run\public_native" "$run\public_figure"
 & $py -m radiation_edge_ai.comet_heads $assets $policy "$run\engineering-v2.json" "$run\raw_head_run"
 & $py -m radiation_edge_ai.comet_decoder_probe "$assets\onnx_v1\compass_yolo11x_seg.onnx" "$run\raw_head_run" "$run\decoder_probe"
+& $py scripts/analysis/screen_comet_capacity.py "$assets\Fluo_RN18_20220213T142115_preTrainedNetwork_0.94534.mat" "$run\lighter_capacity.json"
+& $py scripts/analysis/report_comet_screen.py $run "$run\screen_summary.json"
 ```
 
 The numerical command returns exit code 2 for a completed failed gate. The separate diagnostic command accepts the sealed readout and preserves the original graph and both qualification receipts.
