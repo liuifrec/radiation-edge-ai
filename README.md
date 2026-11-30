@@ -15,6 +15,8 @@ locally without CUDA or cloud inference.
 
 | Document | Purpose |
 | --- | --- |
+| [Windows research workspace and capability matrix](docs/RESEARCH_WORKSPACE.md) | Install, select a pipeline, import supported images or manifests and inspect results |
+| [Manuscript evidence index](manuscript/EVIDENCE_INDEX.md) | Figure recipes, scoped benchmark evidence, supplemental materials and prospective RP aims |
 | [Current project status](docs/PROJECT_STATUS.md) | Authoritative model/workstream status and immediate priorities |
 | [Progress evidence through 2026-11-24](docs/PROGRESS_EVIDENCE_20261124.md) | Reported measurements, source identities, failed candidates and evidence limits |
 | [PoC integration plan](docs/POC_INTEGRATION_PLAN.md) | Bring the existing Windows implementation into a reproducible shared release |
