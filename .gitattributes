@@ -11,3 +11,4 @@
 /scripts/research_batch_nasa*.py text eol=lf
 /scripts/public_dnai_demo.py text eol=lf
 /docs/public_demos/nasa_spotiflow_47.csv text eol=lf
+/scripts/screen_deepblink_foci.py text eol=lf
