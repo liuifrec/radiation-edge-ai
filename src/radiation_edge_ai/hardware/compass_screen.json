@@ -1,12 +1,15 @@
 {
   "id": "compass-yolo11x-comet",
   "track": "experimental",
-  "scope": "Native CPU public demonstration on three normal and three hard original DeepComet test fields.",
+  "scope": "Separate native CPU demonstrations on the original six and next sixteen prespecified DeepComet test fields. Raw-head engineering diagnosis uses eight different training fields.",
   "endpoint": "Comet instances, background-corrected tail DNA fraction and tail moment",
   "engineering": {
     "native_cpu": "passed_six_frozen_fields",
     "onnx_export": "checked_static_opset11",
     "onnx_parity": "failed_3_of_11270160_scalar_comparisons",
+    "raw_head_parity_v2": "failed_1486_raw_box_logits_and_3_decoded_widths_across_8_fresh_training_fields",
+    "identical_host_decoding_v2": "native_bitwise_control_8_of_8_and_all_75_ordered_instance_masks_identical",
+    "decoder_attribution_v2": "original_onnx_decoder_on_native_logits_passed_all_4213440_scalars; upstream_change_reproduced_all_3",
     "kl720_ip": "blocked_by_onnx_parity",
     "bie_fidelity": "not_run",
     "nef_compilation": "not_run",
@@ -15,6 +18,20 @@
   "biological_accuracy": "49 matched of 57 annotated instances and 60 detections. Pooled instance F1 0.837607 at mask IoU 0.5. Mean field foreground Dice 0.759919. Tail-DNA percentages are descriptive.",
   "independent_source_validation": "Local six-field demonstration uses the training-domain public benchmark. The original authors separately evaluated bat and painted turtle images.",
   "physical_performance": null,
+  "expanded_public_test": {
+    "fields": 16,
+    "reference_comets": 102,
+    "native_detections": 111,
+    "paired_at_mask_iou_0_5": 95,
+    "pooled_instance_f1": 0.892018779342723,
+    "field_macro_union_dice": 0.8194621064875904,
+    "median_tail_dna_percent": 20.33511505072228,
+    "tail_dna_reference": null,
+    "radiation_dose_response": null,
+    "median_predictor_seconds": 1.7062710999744013,
+    "median_host_through_write_seconds": 8.412511900009122,
+    "peak_process_working_set_bytes": 1865535488
+  },
   "native_performance": {
     "unit": "field",
     "observations": 6,
@@ -42,6 +59,19 @@
     "tail_dna_unit_audit": ["scratch/platform_research_20261130_v1/comet/tail_dna_units_v1/unit_receipt.json", "30cd5a8b4f49e5fcd18a1f6957dadf21edf56c8ad2f43e93e5a713043f1ceb00"],
     "onnx": ["scratch/platform_research_20261130_v1/comet/onnx_v1/compass_yolo11x_seg.onnx", "99cc0014b2a1eb15c2181a8ec6cc24bb44d1b6cd8fb6ce34d1bed6800f79c8bb"],
     "onnx_parity_receipt": ["scratch/platform_research_20261130_v1/comet/onnx_v1/onnx_receipt.json", "ce127a3e4cac005d44b003d7bed0ddf71706da572c9f90a4ebf358ba2984bdb8"],
-    "onnx_scalar_audit": ["scratch/platform_research_20261130_v1/comet/onnx_scalar_audit_v1/onnx_receipt.json", "b238ad01d8bfc07c4a1e4e6faeb169ce2072f2278ebd41d3d22e3da2f05e4d79"]
+    "onnx_scalar_audit": ["scratch/platform_research_20261130_v1/comet/onnx_scalar_audit_v1/onnx_receipt.json", "b238ad01d8bfc07c4a1e4e6faeb169ce2072f2278ebd41d3d22e3da2f05e4d79"],
+    "raw_head_protocol": ["scratch/mission_platform_v2/comet/frozen_protocol.json", "f07a832352aece404f368735983332281d44d6415cff4b5ff1643a4184dbfd3e"],
+    "raw_head_engineering_membership": ["scratch/mission_platform_v2/comet/engineering-v2.json", "a474393b6823531f93ba12eaf6b780d702f242d7d43a6770587bbab5f684868a"],
+    "raw_head_runtime": ["scratch/mission_platform_v2/comet/runtime_identity.json", "328d4b04d755aee3a76bdfdbcae0e16ea9f94bc9a59eb7a0e8e4793474e1f996"],
+    "raw_head_onnx": ["scratch/mission_platform_v2/comet/raw_head_run/compass_raw_heads.onnx", "6b36ad0816ef44373e636fa67ae0025cc7b553bc7129a4b5a8540cec058a577c"],
+    "expanded_membership": ["scratch/mission_platform_v2/comet/public-test-v2.json", "aa3c4c9d7d68ae6dade47da5df8573e85522b6e643bc3c3b452ca21f99f97b6d"],
+    "expanded_native_receipt": ["scratch/mission_platform_v2/comet/public_native/native_receipt.json", "f90bed3abbec2e73632d6d9b8f2945fde92216db942c393647869a76cdb3634a"],
+    "expanded_intensity_audit": ["scratch/mission_platform_v2/comet/public_units/unit_receipt.json", "511ce1319a4e5ddb6f1016e85562d913b97f027b5f7a41c4fdf7386f9dce419a"],
+    "expanded_figure_receipt": ["scratch/mission_platform_v2/comet/public_figure/figure_receipt.json", "2e17bcb9a650e6480753729ffd56d7daefca325d52653883cf4e927d3e9f98e2"],
+    "lighter_capacity_receipt": ["scratch/mission_platform_v2/comet/lighter_capacity.json", "d3d13b700ea316af71599838b94fdc810e26aaaedcffa236f3234727db542298"],
+    "raw_head_receipt": ["scratch/mission_platform_v2/comet/raw_head_run/head_receipt.json", "400944b41fc44de628faa1bb5e6b1c02dca9c0672de0e00a4e3b71e1859f5803"],
+    "original_decoder_subgraph": ["scratch/mission_platform_v2/comet/decoder_probe/original_decoder.onnx", "25dd01b3742ece19f659a41b28e2dd832debae1367b2225efac6137d005a0502"],
+    "decoder_attribution": ["scratch/mission_platform_v2/comet/decoder_probe/decoder_probe_receipt.json", "08fef29094c2b58d8ca0beee86c91941212d046cf35dd82b7918dcafee275186"],
+    "linked_v2_summary": ["scratch/mission_platform_v2/comet/screen_summary.json", "d0c181896da88e68d33da6fc3d46edabbca8dab9f09e409eab80bf8f88da8d48"]
   }
 }

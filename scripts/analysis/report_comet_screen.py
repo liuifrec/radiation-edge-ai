@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from statistics import mean, median
 
+import numpy as np
+
 from radiation_edge_ai.comet_demo import file_hash, write_json
 from radiation_edge_ai.comet_heads import POLICY_SHA
 
@@ -34,6 +36,40 @@ def tensor_summary(reports):
         "fields_with_exception": sum(r["outside"] > 0 for r in reports),
         "max_abs": max(r["max_abs"] for r in reports),
     }
+
+
+def logit_channels(run, fields):
+    """Audit every raw box-bin and class logit separately against the original tolerance."""
+    from contextlib import ExitStack
+
+    totals = {}
+    for row in fields:
+        with ExitStack() as stack:
+            pair = []
+            for suffix, key in (("native", "native_sha256"), ("ort", "ort_evidence_sha256")):
+                path = run / "raw_head_run" / (row["field"] + "." + suffix + ".npz")
+                if file_hash(path) != row[key]:
+                    raise ValueError(f"Raw evidence changed for {path.name}")
+                pair.append(stack.enter_context(np.load(path, allow_pickle=False)))
+            for reported in row["raw_outputs"][:3]:
+                name = reported["name"]
+                native, ort = (z[name] for z in pair)
+                if native.shape[1] != 66:
+                    raise ValueError("Expected 4 x 16 DFL channels followed by 2 class logits")
+                ref = native.astype(np.float64)
+                failed = np.abs(ort - ref) > (1e-4 + 1e-4 * np.abs(ref))
+                counts = [
+                    int(np.count_nonzero(failed[:, i:j]))
+                    for i, j in ((0, 16), (16, 32), (32, 48), (48, 64), (64, 66))
+                ]
+                if sum(counts) != reported["outside"]:
+                    raise ValueError(f"Raw tensor gate decision differs for {name}")
+                counter = totals.setdefault(
+                    name, dict.fromkeys(("left", "top", "right", "bottom", "classes"), 0)
+                )
+                for key, count in zip(counter, counts):
+                    counter[key] += count
+    return totals
 
 
 def summarize(run, out):
@@ -96,6 +132,7 @@ def summarize(run, out):
             "candidate_instance_and_mask_pass_fields": sum(s["passed"] for s in semantics),
             "native_instances_on_engineering_fields": sum(s["native_instances"] for s in semantics),
             "engineering": engineering,
+            "raw_logits_outside_by_channel_group": logit_channels(run, head["fields"]),
             "memory": head["memory"],
             "public_test": {
                 g: field_performance([r for r in table if g == "all" or r["stratum"] == g])
