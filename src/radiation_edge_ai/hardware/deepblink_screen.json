@@ -1,0 +1,66 @@
+{
+  "id": "deepblink-smfish1",
+  "track": "experimental",
+  "scope": "One registered NHDF development field. Three fixed 256-pixel squares on three depths.",
+  "endpoint": "Point localization on a single fluorescence plane",
+  "engineering": {
+    "native_cpu": "measured_on_three_gamma_H2AX_sections",
+    "onnx_parity": "passed_36864_scalars",
+    "kl720_ip": "blocked_two_neural_GlobalAveragePool_nodes_placed_on_CPU",
+    "bie_fidelity": "not_run",
+    "nef_compilation": "not_run",
+    "physical_kl720": "not_run"
+  },
+  "biological_accuracy": "One detection, zero same-plane reference points. Sensitivity and cross-source accuracy cannot be estimated.",
+  "independent_source_validation": "not_established",
+  "physical_performance": null,
+  "provenance": {
+    "source": "https://github.com/BBQuercus/deepBlink/tree/5de381a763395765a75d77c3205dd0970599a3a4",
+    "license": "MIT (source and Figshare benchmark weight record)",
+    "weight_record": "https://doi.org/10.6084/m9.figshare.12958127.v1",
+    "original_endpoint": "Diffraction-limited spots in smFISH microscopy",
+    "transfer_dataset": "https://zenodo.org/records/5549971"
+  },
+  "artifacts": {
+    "weight_record": [
+      "scratch/mission_platform_v2/foci/model_record.json",
+      "2c05d41aef19f9c3ea04914c479ac73cc5b0a37a810f8f5f011dca9618d1a813"
+    ],
+    "failed_keras3": [
+      "scratch/mission_platform_v2/foci/native1/receipt.json",
+      "c6b0b40d96996c46d8e773c0153c61716e15300722b250a29abbea97bf726c20"
+    ],
+    "failed_pillow_stack": [
+      "scratch/mission_platform_v2/foci/native_legacy/receipt.json",
+      "ee6fceb9a4b9c7af5f3e6392fb8ff0af460a2b15bffa536e5b06eaa5ce9dc4ca"
+    ],
+    "native": [
+      "scratch/mission_platform_v2/foci/native_tiff/receipt.json",
+      "7242d2ddb8429645144c6a2cb4ea57a22a29681e568c15ca908f9694aa45a0ac"
+    ],
+    "onnx_parity": [
+      "scratch/mission_platform_v2/foci/onnx1/receipt.json",
+      "bcc23fc3960f7c417cab17a3daefd7d19d8483fa99acd877140b5937d53d37b3"
+    ],
+    "onnx": [
+      "scratch/mission_platform_v2/foci/onnx1/deepblink.onnx",
+      "54b9996f17887564d485dec777b7b47af2b62a5332460f068c1208e26a13e0de"
+    ],
+    "kl720_screen": [
+      "scratch/mission_platform_v2/foci/kl720-01/screen.json",
+      "8496f69bec2f7a96c8420ae1cf370432373cc0dac16d372992a3b44b1081ec8f"
+    ],
+    "vendor_placement": [
+      "scratch/mission_platform_v2/foci/kl720-01/vendor.json",
+      "80d89923f345a53fac527bf5013d68e6036b705037acd1aa249cf92b2b94023f"
+    ],
+    "optimized": [
+      "scratch/mission_platform_v2/foci/kl720-01/optimized.onnx",
+      "bd4833ee8cf7a2e731cc10bb280affc3c2bd03635c28c9cd014854c2bd53c18c"
+    ],
+    "checkpoint": [
+      "scratch/mission_platform_v2/foci/smfish1.h5",
+      "5098573c46d8948b55dfb9fae96c300de7089326362fd56028928bdcb6aa2713"
+    ]
+  }
+}

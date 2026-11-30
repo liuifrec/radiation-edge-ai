@@ -8,3 +8,17 @@ The authors released a 2D fully convolutional spot detector with one intensity c
 
 **Conversion screen.** The serialized graph contains 22 Conv2D, 14 Dense, seven GlobalAveragePooling2D, seven Multiply, four MaxPooling2D and two UpSampling2D operations in addition to activations, dropout and concatenation. Memory consumed by inference includes activations, so weight size alone cannot establish KL720 fit. Before vendor work, any 256 × 256 FP32 graph export must match all three original dense outputs within absolute tolerance 0.00001 plus relative tolerance 0.0001, with identical selected grid-cell membership and maximum absolute coordinate shift ≤0.01 pixels. Record failed exports without substituting a new boundary.
 
+## Measured results
+
+The 568,975-parameter model produced zero, one and zero detections at depths 12, 25 and 37. There were no annotated points in these three regions, so sensitivity cannot be estimated. Neural wall times on this CPU were 2.538, 0.472 and 0.459 seconds. The file stores 50 depth samples interleaved within one TIFF page. The original Keras 3 deserialization failure and the single-page Pillow decoding failure have independent receipts. The passing run used TensorFlow 2.16.1, legacy tf-keras 2.16.0, tifffile and imagecodecs 2024.12.30.
+
+The 2,300,965-byte FP32 ONNX graph passed on all 36,864 probability and coordinate values. Maximum absolute numerical error was 0.00000370. The selected cells were identical and the largest coordinate change was below 0.000001 pixel. The pinned v0.33.1 toolchain then completed evaluation in a host interval of 48.34 s. It assigned two distinct neural GlobalAveragePool operators to the CPU, named `model/global_average_pooling2d/Mean` and `model/global_average_pooling2d_4/Mean`. The 6.68247 FPS in its report is a vendor estimate for the partitioned graph. The graph fails the platform's all-neural-NPU placement policy. PTQ and USB therefore remain blocked on this graph. [Hash registry](../src/radiation_edge_ai/hardware/deepblink_screen.json)
+
+Run from the source checkout using the licensed external inputs, the checked-out author release and a compatible Python environment. Each output path must be new. Set `TF_USE_LEGACY_KERAS=1` before importing TensorFlow.
+
+```powershell
+python scripts/screen_deepblink_foci.py $author $h5 $gammaTiff $pointArchive $native
+python scripts/compare_deepblink_onnx.py $h5 $native $export
+python scripts/screen_deepblink_vendor.py $native $export $screen
+```
+
