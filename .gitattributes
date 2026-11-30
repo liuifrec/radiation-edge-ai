@@ -11,3 +11,4 @@
 /scripts/research_batch_nasa*.py text eol=lf
 /scripts/public_dnai_demo.py text eol=lf
 /docs/public_demos/nasa_spotiflow_47.csv text eol=lf
+/docs/COMPASS_RAW_HEADS_V2.json text eol=lf
