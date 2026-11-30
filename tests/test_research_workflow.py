@@ -24,7 +24,7 @@ def test_offline_exports_cover_complete_physical_catalogue(tmp_path):
         assert job.hardware_requested is False
         assert "radiation_edge_ai.reference_results" in job.argv
         assert job.assay_id == model and model in job.argv
-    assert not w.choices(w.DNAI, w.RESEARCH)
+    assert w.choices(w.DNAI, w.RESEARCH) == (w.ONNX,)
 
 
 def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
@@ -34,10 +34,12 @@ def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
     assert (job.hardware_requested, job.source) == (False, None)
     assert job.argv[job.argv.index("--backend") + 1] == "onnx"
     assert "--cancel-file" in job.argv
-    with pytest.raises(ValueError, match="file"):
-        w.make_job(*args, w.NPU, str(tmp_path))
-    with pytest.raises(ValueError, match="no runner"):
-        w.make_job(tmp_path / "source", available, w.RESNET16, w.RESEARCH, w.ONNX, str(tmp_path))
+    _, physical = w.make_job(*args, w.NPU, str(tmp_path))
+    assert physical.hardware_requested and "radiation_edge_ai.research_usb_batch" in physical.argv
+    assert "--execute" in physical.argv
+    for model in (w.NASA, w.RESNET16, w.DNAI):
+        _, job = w.make_job(tmp_path / "source", available, model, w.RESEARCH, w.ONNX, str(tmp_path))
+        assert "radiation_edge_ai.research_assay_batch" in job.argv and not job.hardware_requested
 
 
 def test_manifest_cannot_override_user_assay_or_backend(tmp_path):

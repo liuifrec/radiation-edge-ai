@@ -28,10 +28,10 @@ MODELS = {
     RESNET16: ("ResNet18 INT16", "53BP1 burden", "48 training witnesses"),
 }
 INPUT_SCOPE = {
-    NASA: "Prepared NASA assay JSON. FITC, DAPI and a zero channel, center-padded to 256 × 256. Report sample means.",
-    DNAI: "Choose Frozen reference for the three registered fields. The existing tile workers consume prepared reference windows.",
-    SPOT: "One grayscale TIFF or NPY, 113–128 pixels on each axis. CPU also accepts a folder or CSV with an optional labelled nucleus mask.",
-    RESNET16: "The guarded workflow replays the 48 frozen training witnesses.",
+    NASA: "Paired FITC and DAPI projected nucleus crops in an acquisition CSV or folder. Prepared NASA assay JSON is also supported. CPU runs R1 FP32 and reports sample means.",
+    DNAI: "1024 × 1024 RGB fields at 0.26 µm/pixel. Select an acquisition CSV or folder. CPU runs the FP512 comparator over nine 512-pixel windows per field.",
+    SPOT: "Grayscale TIFF or NPY, 113–128 pixels on each axis. Choose an image, folder or CSV with optional target nucleus labels. The USB research batch uses one model upload and awaits a live trial.",
+    RESNET16: "Paired FITC and DAPI projected nucleus crops in an acquisition CSV or folder. CPU runs the original female-fold FP32 graph and reports sample means.",
 }
 RUNTIMES = {
     "nasa": ("RADEDGE_NASA_PYTHON", "envs/nasa39/Scripts/python.exe"),
@@ -201,8 +201,9 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
                         inventory["port"], inventory["timeout_ms"])
     if mode == FROZEN and source:
         raise ValueError("Frozen replay takes its inputs from the registered evidence.")
-    if resume and (mode, model, backend) not in ((RESEARCH, SPOT, ONNX), (RESEARCH, SPOT, TORCH)):
-        raise ValueError("Resume is available for Spotiflow CPU batches.")
+    prepared = mode == RESEARCH and model == NASA and Path(source).suffix.lower() == ".json"
+    if resume and (mode != RESEARCH or backend not in (ONNX, TORCH) or prepared):
+        raise ValueError("Resume is available for research acquisition CPU batches.")
     if mode == RESEARCH and (not source or not Path(source).exists()):
         raise ValueError("Select an existing research image, folder or assay manifest.")
     if backend == NPU:
@@ -220,7 +221,9 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
     out = str(destination)
     physical = backend == NPU
     runtime_root = None
-    if mode == RESEARCH and model == NASA:
+    if prepared:
+        if physical:
+            raise ValueError("Select a raw FITC/DAPI acquisition CSV or folder for research USB batches.")
         job = build_job(settings, repo, "run-assay", source, out)
         if (job.assay_id, job.backend) != (model, "cpu-onnx"):
             raise ValueError("Manifest assay or backend differs from the selected workflow.")
@@ -228,12 +231,19 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
         authenticate_burden_model(source, manifest)
         return settings, job
     if mode == RESEARCH and physical:
-        return settings, build_job(settings, repo, "deployment-run", source, out, model=model, selected_backend="kl720")
-    if mode == RESEARCH:
-        python = file_path(settings.scientific_python, "Spotiflow Python (RADEDGE_SPOTIFLOW_PYTHON)")
-        command = [str(python), "-B", "-u", "-m", "radiation_edge_ai.research_batch",
-                   "--model", model, "--backend", "onnx" if backend == ONNX else "pytorch",
+        python = file_path(settings.scientific_python, f"{kind} Python ({RUNTIMES[kind][0]})")
+        command = [str(python), "-B", "-u", "-m", "radiation_edge_ai.research_usb_batch",
+                   "--model", model, "--input", str(Path(source).resolve()), "--out", out,
+                   "--data-root", str(root), "--plus-python", settings.kl720_python, "--execute"]
+        if settings.kl720_port is not None:
+            command.extend(["--port", str(settings.kl720_port)])
+    elif mode == RESEARCH:
+        python = file_path(settings.scientific_python, f"{kind} Python ({RUNTIMES[kind][0]})")
+        module = "research_batch" if model == SPOT else "research_assay_batch"
+        command = [str(python), "-B", "-u", "-m", "radiation_edge_ai." + module, "--model", model,
                    "--input", str(Path(source).resolve()), "--data-root", str(root), "--out", out]
+        if model == SPOT:
+            command.extend(["--backend", "onnx" if backend == ONNX else "pytorch"])
         if resume:
             command.append("--resume")
         if cancel:

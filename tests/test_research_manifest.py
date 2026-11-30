@@ -63,6 +63,8 @@ def test_cancel_resume_same_identified_model(tmp_path,monkeypatch):
     state=app.run(args)
     assert state["status"]=="complete" and state["completed"]==Runtime.loads==1
     assert (args.out/"case-00000/overlay.png").is_file() and not state["physical_execution"]
+    receipt_hash = app.sha256_file(args.out/"receipt.json")
+    assert app.run(args) == state and app.sha256_file(args.out/"receipt.json") == receipt_hash
     (src/"acquisition.json").write_text(json.dumps(dict(sample_id="other",source_id="donor-1")))
     with pytest.raises(ValueError,match="changed"):
         app.run(args)

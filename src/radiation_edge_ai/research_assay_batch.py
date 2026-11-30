@@ -170,6 +170,24 @@ def run(args):
         else:
             _json(out/"plan.json", plan)
         previous = json.loads((out/"receipt.json").read_bytes()) if args.resume and (out/"receipt.json").exists() else {}
+        if previous:
+            if previous.get("plan_sha256") != sha256_file(out/"plan.json"):
+                raise ValueError("Previous receipt belongs to another plan")
+            for index,item in enumerate(previous["items"]):
+                folder = out/f"case-{index:05d}"
+                if sha256_file(folder/"case.json") != item["case_sha256"]:
+                    raise ValueError("Previously completed case record changed")
+                for name,digest in item["files"].items():
+                    if sha256_file(folder/name) != digest:
+                        raise ValueError("Previously completed case export changed")
+                if "windows.json" in item["files"]:
+                    for window in json.loads((folder/"windows.json").read_bytes()):
+                        if sha256_file(folder/window["logits_file"]) != window["logits_sha256"]:
+                            raise ValueError("Previously saved DNAi logits changed")
+            if previous["status"] == "complete":
+                if any(sha256_file(out/f) != digest for f,digest in previous["outputs"].items()):
+                    raise ValueError("Completed measurements changed")
+                return previous
         state = {"schema": "research_acquisition_measurements_v2", "scope": "new research inputs",
                  "engineering_qualification": False, "independent_biological_validation": False,
                  "physical_execution": False, "model": args.model, "backend": "cpu_onnx", "total": len(rows),
@@ -208,7 +226,8 @@ def run(args):
                     case.update(input=row, model_sha256=GRAPHS[args.model][1], host_to_files_ms=(perf_counter()-tic)*1000)
                     _json(temp/"case.json", case)
                     temp.rename(base)
-                state["items"].append({**case, "item_id": active, "overlay": base.name+"/overlay.png"})
+                state["items"].append({**case, "item_id": active, "overlay": base.name+"/overlay.png",
+                                       "case_sha256": sha256_file(base/"case.json")})
                 state["completed"] = i+1
                 print(json.dumps({"event":"progress", "item_id":active, "completed":i+1, "total":len(rows)}), flush=True)
             else:

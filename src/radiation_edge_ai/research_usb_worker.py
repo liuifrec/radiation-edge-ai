@@ -1,0 +1,191 @@
+"""Resident PLUS worker for an explicitly authorized, sealed research batch."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+
+from . import _kl720_worker as usb
+from .audit_utils import sha256_file
+from .hardware.deployment_catalogue import NASA, RESNET16, SPOT, catalogue
+from .hardware.spotiflow_plus import DLL_SHA
+from .hardware.spotiflow_transport import check_device
+from .nasa_bps import neural16_transport as neural16
+
+MODEL_IDS = {NASA: 32770, RESNET16: 32783, SPOT: 32821}
+INPUT_SHAPES = {NASA: neural16.SHAPE, RESNET16: neural16.SHAPE, SPOT: (1, 1, 128, 128)}
+SINGLE = (1, 1, 1, 1)
+
+
+def checked(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def tensor(path, expected, model):
+    blob = path.read_bytes()
+    checked(hashlib.sha256(blob).hexdigest() == expected, "Prepared input SHA256 changed")
+    from io import BytesIO
+    x = np.load(BytesIO(blob), allow_pickle=False)
+    checked(x.shape == INPUT_SHAPES[model] and x.dtype == np.float32 and np.isfinite(x).all(), "Invalid neural input")
+    if model != SPOT:
+        checked(x.min() >= 0 and x.max() <= 1 and not np.any(x[0, 2]), "Expected FITC/DAPI and zero channel")
+    return x
+
+
+def checked_plan(root, path, expected, request):
+    path = path.resolve(strict=True)
+    checked(root in path.parents and sha256_file(path) == expected, "Batch plan path or SHA256 differs")
+    plan = json.loads(path.read_bytes())
+    checked(plan["model"] == request and request in MODEL_IDS and plan["schema"] == "research_usb_inputs_v1", "Wrong research batch")
+    nef_rel, digest = catalogue()[request]["artifacts"]["nef"]
+    nef = (root / nef_rel).read_bytes()
+    checked(hashlib.sha256(nef).hexdigest() == plan["nef_sha256"] == digest, "Unregistered NEF")
+    rows = plan["rows"]
+    checked(bool(rows) and len({r["item_id"] for r in rows}) == len(rows), "Empty or duplicate USB inputs")
+    for index, item in enumerate(rows):
+        checked(item["tensor"] == f"input-{index:05d}.npy", "Unexpected tensor path or sequence")
+        tensor(path.parent/item["tensor"], item["tensor_sha256"], request)
+    return plan, nef
+
+
+def loaded_contract(kp, model, selected, spot_smoke):
+    checked(int(model.id) == MODEL_IDS[selected], "Loaded model ID changed")
+    node, = model.input_nodes
+    checked(usb.descriptor_shape(node) == INPUT_SHAPES[selected], "Loaded input geometry differs")
+    layouts = kp.ModelTensorDataLayout
+    expected_layout = (layouts.KP_MODEL_TENSOR_DATA_LAYOUT_4W4C8B if selected == NASA else
+                       layouts.KP_MODEL_TENSOR_DATA_LAYOUT_1W16C8BHL)
+    checked(node.data_layout == expected_layout, "Unexpected input layout")
+    radix = {NASA: 7, RESNET16: 15, SPOT: 14}[selected]
+    entries = node.quantization_parameters.v1.quantized_fixed_point_descriptor_list
+    checked(len(entries) in ((1, 3) if selected == RESNET16 else (1,))
+            and all(x.radix == radix and x.scale.value == 1 for x in entries), "Unexpected input scaling")
+    if selected == SPOT:
+        checked(int(model.version) == 1 and node.get_member_variable_dict() == spot_smoke["input_descriptor"]
+                and [n.get_member_variable_dict() for n in model.output_nodes] == spot_smoke["output_descriptors"],
+                "Spotiflow descriptors differ from the authenticated received model")
+    else:
+        out, = model.output_nodes
+        checked(usb.descriptor_shape(out) == SINGLE, "Expected a single burden scalar")
+        if selected == RESNET16:
+            checked(int(model.version) == 1 and out.data_layout == layouts.KP_MODEL_TENSOR_DATA_LAYOUT_8W1C16B
+                    and usb.kl720_quantization(out) == (13, neural16.SCALE), "ResNet transport differs")
+        else:
+            checked(int(model.version) == int("8b29", 16), "R1 version differs from the deployment freeze")
+    return node
+
+
+def decode(kp, response, model_key, outputs):
+    values = []
+    for j, output in enumerate(outputs):
+        args = j, response, kp.ChannelOrdering.KP_CHANNEL_ORDERING_CHW
+        value = kp.inference.generic_inference_retrieve_float_node(*args).ndarray
+        checked(value.dtype == np.float32 and value.shape == usb.descriptor_shape(output)
+                and np.isfinite(value).all(), "Unexpected PLUS output")
+        if model_key in (RESNET16, SPOT):
+            fixed = kp.inference.generic_inference_retrieve_fixed_node(*args).ndarray
+            radix, scale = usb.kl720_quantization(output)
+            checked(fixed.dtype == np.int16 and fixed.shape == value.shape and
+                    np.array_equal(value.view(np.uint32), (fixed.astype(np.float32) /
+                       np.float32(2**radix*scale)).view(np.uint32)), "PLUS fixed/float retrieval differs")
+        values.append(value)
+    return np.concatenate(values, axis=1) if model_key == SPOT else values[0]
+
+
+def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
+    model_key = plan["model"]
+    tic = perf_counter()
+    (model,) = kp.core.load_model(group, nef).models
+    state.update(model_uploads=1, load_ms=(perf_counter()-tic)*1000, model_id=int(model.id), version=int(model.version))
+    node = loaded_contract(kp, model, model_key, spot_smoke)
+    state["descriptors"] = {"input": node.get_member_variable_dict(),
+                            "outputs": [n.get_member_variable_dict() for n in model.output_nodes]}
+    for index, item in enumerate(plan["rows"]):
+        start = perf_counter()
+        x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)
+        packed = (neural16.input_buffer(x) if model_key == RESNET16 else usb.pack_kl720_input(kp, node, x)[0])
+        request = kp.GenericDataInferenceDescriptor(model_id=model.id, inference_number=index,
+                  input_node_data_list=[kp.GenericInputNodeData(buffer=packed)])
+        sent = perf_counter()
+        kp.inference.generic_data_inference_send(group, request)
+        state["physical_execution"] = True
+        state["submitted"] = index + 1
+        received = kp.inference.generic_data_inference_receive(group)
+        done = perf_counter()
+        raw = usb.record_raw_receive(received, out/f"{index:05d}.bin", index)
+        header = raw["header"]
+        state["last_received"] = {"item_id":item["item_id"], "index":index, "raw":raw}
+        checked(all(int(header[k]) == v for k,v in {"product_id": 0x720, "inference_number": index,
+                "crop_number": 0, "num_output_node": len(model.output_nodes)}.items()), "Unexpected response header")
+        result = decode(kp, received, model_key, model.output_nodes)
+        filename = f"output-{index:05d}.npy"
+        np.save(out/filename, result, allow_pickle=False)
+        state["rows"].append({"item_id": item["item_id"], "tensor_sha256": item["tensor_sha256"],
+                             "packed_sha256": hashlib.sha256(packed).hexdigest(), "raw": raw,
+                             "output": filename, "output_sha256": sha256_file(out/filename),
+                             "pack_and_stage_ms": (sent-start)*1000,"send_receive_ms": (done-sent)*1000,
+                             "worker_host_ms": (perf_counter()-start)*1000})
+        print(json.dumps({"event":"progress","item_id":item["item_id"],"completed":index+1,"total":len(plan["rows"])}),flush=True)
+
+
+def run(args):
+    import kp
+    root = args.data_root.resolve(strict=True)
+    plan, nef = checked_plan(root, args.plan, args.plan_sha256, args.model)
+    checked(kp.core.get_version() == "3.2.0" and sha256_file(Path(kp.__file__).parent/"lib/libkplus.dll") == DLL_SHA,
+            "Unexpected PLUS version or DLL")
+    from .hardware.pretrained_models import model_record, verified_artifact
+    record = model_record("spotiflow/general", variant="full_int16_transport")
+    smoke = json.loads(verified_artifact(record, "physical_smoke", root).read_bytes())
+    kn = int(str(smoke["device"]["kn_number"]), 0)
+    firmware = smoke["system_info"]["firmware_version"]
+    check_device(smoke["device"], smoke["system_info"], firmware, expected_kn=kn)
+    out = args.out.resolve()
+    checked(root in out.parents and args.plan.resolve().parent != out, "Use a fresh output directory under the external root")
+    out.mkdir(parents=True, exist_ok=False)
+    state = {"schema":"research_usb_batch_v1","model":args.model, "plan_sha256":args.plan_sha256,
+             "nef_sha256":plan["nef_sha256"], "runtime":kp.core.get_version(), "dll_sha256":DLL_SHA,
+             "scope":"new research inputs","model_uploads":0,"rows":[],"physical_execution":False,"status":"started"}
+    group = None
+    try:
+        if not args.execute:
+            state.update(status="offline_preflight", inputs_verified=len(plan["rows"]))
+            return state
+        selected = usb.select_kl720(usb.scan_descriptors(kp), args.port)
+        state["device"] = selected.get_member_variable_dict()
+        check_device(state["device"], expected_kn=kn)
+        port = int(selected.usb_port_id)
+        group = kp.core.connect_devices(usb_port_ids=[port])
+        kp.core.set_timeout(device_group=group, milliseconds=10000)
+        state["system"] = kp.core.get_system_info(group, port).get_member_variable_dict()
+        check_device(state["device"], state["system"], firmware, expected_kn=kn)
+        resident(kp, group, nef, plan, args.plan.resolve().parent, out, state, smoke)
+        state.update(status="complete",physical_execution=True)
+        return state
+    except Exception as exc:
+        state.update(status="failed", error=repr(exc))
+        raise
+    finally:
+        try:
+            if group is not None:
+                kp.core.disconnect_devices(group)
+        finally:
+            (out/"receipt.json").write_text(json.dumps(state,indent=2,allow_nan=False),encoding="utf-8")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--model",choices=MODEL_IDS,required=True)
+    for name in ("plan","out","data-root"):
+        p.add_argument("--"+name,type=Path,required=True)
+    p.add_argument("--plan-sha256",required=True)
+    p.add_argument("--port",type=int)
+    p.add_argument("--execute",action="store_true",help="Authorize one physical upload and this specified batch")
+    run(p.parse_args())
+
+
+if __name__ == "__main__":
+    main()
