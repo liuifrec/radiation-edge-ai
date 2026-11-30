@@ -1,9 +1,10 @@
 # Project status
 
-**Consolidated 2026-11-24; source recovery updated 2026-11-26 (Japan time).** This is the current project status
-index. The [evidence ledger](PROGRESS_EVIDENCE_20261124.md) records the source,
-measurement scope and limitations behind each entry. Historical protocols and
-failed results retain their original identities and decisions.
+**Updated November 30, 2026 (Japan time).** Two physical ResNet18 panels produced
+96 exact signed outputs, with all 48 response packets identical across runs.
+The four-pipeline catalogue records engineering qualification, assay accuracy,
+independent-source validation and measured physical performance.
+[Milestone and replay evidence](FOUR_MODEL_KL720_MILESTONE_20261130.md)
 
 ## Direction and evidence boundary
 
@@ -14,16 +15,11 @@ on the device, even when they are not accurate for the NASA task. These
 capabilities support a ground-based research demonstrator and prospective RERF
 applications; they do not establish RERF assay validation or flight readiness.
 
-Two evidence sources are deliberately separate:
-
-- **Repository inspection:** integration starts at PR #35's merge
-  `0b0393c1adff5edc40c8e09c43a6ad0a73a77194`, which includes PRs #26 and #27.
-  The November 20 source bundle was verified on November 26, including its
-  frozen branch and tag target. See the [source recovery record](WINDOWS_POC_SOURCE_RECOVERY_20261126.md).
-- **Investigator reports:** the later Windows training, conversion, device and
-  freeze results were supplied by the investigator. Their source at `fa5047f`
-  is available for review. The receipt hashes identify the historical runs.
-  A fresh physical qualification requires a separately recorded replay.
+At inspection, GitHub main `11c86f4` contained #47. The #48 implementation
+`2d043a7` had merged into the dependency branch at `d360e86`. The local
+integration merged those histories with an identical tree to the qualified
+#48 implementation before adding this milestone. The November 20 source and
+evidence remain separately identifiable. [Source recovery record](WINDOWS_POC_SOURCE_RECOVERY_20261126.md)
 
 The catalogue integration recovers the Spotiflow checkpoint and variant records
 and their original qualification chain. `radedge-models --list` and the desktop
@@ -41,18 +37,18 @@ manual annotations or NASA references identifies task performance.
 | DNAi v3 | Repeated 27-window physical replays and downstream reproduction reported | Retain as the physical DNA-fiber reference; three-field characterization is not broad human-ground-truth validation | [E04](PROGRESS_EVIDENCE_20261124.md#e04-dnai-reference-and-candidates) |
 | Spotiflow `general` | Archived physical receipt for all 63 engineering inputs verified offline against the qualified higher-precision NEF and input identities | Hardware-qualified for this configuration. Native NASA bag MAE was 11.724 foci/nucleus. NASA biological accuracy remains unqualified. | [E05](PROGRESS_EVIDENCE_20261124.md#e05-pretrained-native-screen), [E06](PROGRESS_EVIDENCE_20261124.md#e06-spotiflow-conversion-and-physical-qualification) |
 | NASA MobileNetV2 | Female-fold training FP32 parity and standard INT8 PTQ passed. A real KL720 fixed simulator evaluated 2,400 paired development nuclei. | Seven of eight engineering gates passed. Mean absolute bag shift was 0.084169 foci/nucleus (limit 0.05). NEF compilation is blocked. Male-1 remains excluded. | [Qualification, source metrics and reproducibility](NASA_MOBILENET_V2_FEMALE_QUALIFICATION.md) |
-| New NASA ResNet18 | Offline recovery re-ran both FP32 graphs on all 192 original training inputs and re-scored 2,400 archived BIE outputs | Six of eight frozen limits passed. Mean and maximum absolute bag shifts failed. The female-fold BIE remains ineligible for NEF compilation. | [Recovery and replay](NASA_POC_PTQ_RECOVERY.md) |
-| NASA female-fold higher precision | Three additional BIEs ran on training inputs using the KL720 simulator | Both MobileNetV2 variants failed source non-regression. The ResNet18 full-precision comparator warrants a prospective development regression. All three remain experimental. | [Paired attribution, fidelity and cost](NASA_CROSS_ARCHITECTURE_PRECISION_RESULTS.md) |
+| NASA ResNet18 standard INT8 | Frozen female development BIE | Six of eight limits passed. Mean and maximum absolute bag shifts failed. | [Recovery and replay](NASA_POC_PTQ_RECOVERY.md) |
+| NASA MobileNetV2 higher precision | Training-only datapath16 and neural16 simulator comparisons | Both variants failed source non-regression. | [Paired attribution](NASA_CROSS_ARCHITECTURE_PRECISION_RESULTS.md) |
+| NASA ResNet18 full-neural INT16 | Two physical 48-witness runs, one model upload per run, zero maximum and mean decoded error | Known development panel passed 8/8. Prospective biological accuracy awaits new sources. | [Development](NASA_RESNET18_NEURAL16_DEVELOPMENT_RESULTS.md) · [Physical milestone](FOUR_MODEL_KL720_MILESTONE_20261130.md) |
 | DNAi v4 / v5 | V4 physical characterization reported; v5 conversion and diagnostic results retained | Grader-supported losses remain; both experimental, with v3 retained | [E04](PROGRESS_EVIDENCE_20261124.md#e04-dnai-reference-and-candidates) |
 | Spotiflow `synth_complex` | Six of 63 original ONNX cases exceeded the frozen raw-output tolerance | Conversion blocked; preserved spot counts do not override the failed raw-output gate | [E06](PROGRESS_EVIDENCE_20261124.md#e06-spotiflow-conversion-and-physical-qualification) |
 | Perilipin2 | Full-model compiler DMA failure persists after isolated probes and a split projection | Experimental; no complete KL720 deployment | [E07](PROGRESS_EVIDENCE_20261124.md#e07-other-microscopy-workstreams) |
 | γH2AX / micronuclei | Annotated-data readers and diagnostic measurements reported | Current detector results do not establish useful assay accuracy | [E07](PROGRESS_EVIDENCE_20261124.md#e07-other-microscopy-workstreams) |
 
-The three named reference pipelines are NASA burden regression, DNAi fiber
-segmentation and Spotiflow point detection. Experimental physical variants such
-as DNAi v4 remain visible separately. Folds, seeds and precision variants do not
-increase the architecture-family count. Only the historical NASA R1 v2 has
-completed the NASA-specific physical and original biological-gate path.
+The four reference pipelines cover three endpoints. R1 v2 and ResNet18 both
+measure burden with distinct trained architectures and source histories.
+The R1 v2 historical study supplies held-out biological-source evidence.
+The ResNet18 physical panel establishes engineering fidelity on training witnesses.
 
 ## What is runnable from this repository
 
@@ -109,20 +105,14 @@ artifact backup and a restoration check remain unconfirmed here. See
 
 ## Ordered next milestones
 
-1. **Integrate and release the working collection.** Import the attributable
-   Windows source, reconcile it with current main, expose the three reference
-   pipelines through a consistent catalogue, and run their existing regression
-   panels. Keep task-specific result payloads and separate accuracy statuses.
-2. **Locate the MobileNetV2 conversion error.** The female-fold readout failed
-   the mean absolute bag shift gate. On prespecified training inputs, compare
-   the fixed pooled features and the FP32 head before choosing another precision
-   recipe. Male-1 remains excluded. Independent confirmation needs unused sources.
-3. **Expand the pretrained queue deliberately.** Assess endpoint relevance,
-   native accuracy, complete-graph compatibility and conversion cost. Hardware
-   qualification can justify retaining an implementation without NASA promotion.
-4. **Keep secondary investigations bounded.** ResNet18 corrections, DNAi v4/v5,
-   Perilipin2 and the newer microscopy detectors retain their failures and a
-   specific next decision; they do not all block release of working models.
+1. Ratify the [independent-source protocol](NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md)
+   and establish eligible donors, acquisition settings and blinded sample means.
+2. Retain the [clipped-output analysis](NASA_RESNET18_SATURATION_20261130.md)
+   and frozen precision failures with the original candidates.
+3. Screen releases for micronucleus frequency and comet-tail DNA against
+   annotated public evaluation sets. [Candidate evidence](PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md)
+4. Use the [measured CSIM costs](NASA_RESNET18_CSIM_COST_20261130.md) when
+   deciding whether to generate a compiled development reference.
 
 ## Interpretation rules
 

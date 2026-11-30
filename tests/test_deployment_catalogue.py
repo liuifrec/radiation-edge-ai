@@ -11,7 +11,15 @@ from radiation_edge_ai.hardware import deployment_catalogue as directory
 def test_references_and_candidates_keep_independent_decisions():
     records = {r["id"]: r for r in directory.report()["models"]}
     refs = {k for k, v in records.items() if v["track"] == "physical_reference"}
-    assert refs == set(directory.RUN_BACKENDS)
+    assert refs == {directory.NASA, directory.DNAI, directory.SPOT, directory.RESNET16}
+    assert set(directory.RUN_BACKENDS) == refs - {directory.RESNET16}
+    for key in refs:
+        record = records[key]
+        assert record["biological_accuracy"] and record["independent_source_validation"]
+        performance = record["physical_performance"]
+        assert 0 < performance["usb_median_ms"] <= performance["usb_p95_ms"]
+        assert performance["receipt"] in record["artifacts"]
+        assert (Path(__file__).resolve().parents[1] / record["runner"]).is_file()
     assert records[directory.SPOT]["physical_stage"]["cases_passed"] == 63
     assert records["spotiflow/synth_complex@joined_heads"]["engineering"]["onnx_parity"] == "failed"
     assert not records["dnai-fiber-v4"]["desktop_backends"]

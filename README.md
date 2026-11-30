@@ -23,32 +23,23 @@ locally without CUDA or cloud inference.
 | [DNA-fiber v3 KL720 replay](docs/DNAI_V3_KL720_REPLAY.md) | Verify the archived three-field baseline offline or explicitly run its 27-window physical batch |
 | [Model and backend selection](docs/PLATFORM_DEPLOYMENT_SELECTION.md) | Browse the cross-assay catalogue and select an existing reference runner from the desktop |
 
-## Current checkpoint — 2026-11-24
+## Physical milestone, November 30, 2026
 
-The project has a published historical NASA deployment and investigator-reported
-physical results for DNAi and Spotiflow. Together these describe three model
-pipelines spanning burden regression, fiber segmentation and point detection.
-They have different biological qualification levels.
+Four distinct pipelines have run on the physical KL720. The November 30
+milestone adds the frozen female-fold ResNet18 full-neural INT16 deployment
+to the November 20 collection. The new hardware study reused 48 training
+witnesses. Biological accuracy is assessed separately for each assay.
+[Engineering measurements and reproducibility](docs/FOUR_MODEL_KL720_MILESTONE_20261130.md)
 
-**Source availability matters:** this update consolidates the progress record.
-The later Windows source was reported frozen at `fa5047f` under local tag
-`poc-kl720-multimodel-2026-11-20`. That commit and tag were unavailable in the
-public repository and this checkout at the 2026-11-24 audit. The new Spotiflow
-runner, pretrained-model registry and related Windows fixes have therefore
-**not been imported by this documentation update**. Raw Windows receipts and
-model binaries were not independently reopened or rehashed during consolidation.
-The [evidence ledger](docs/PROGRESS_EVIDENCE_20261124.md) distinguishes these
-reports from repository-inspected code and historical published records.
-
-| Model / workstream | Deployment evidence | Task-specific accuracy and disposition |
+| Model | Physical evidence | Biological scope |
 | --- | --- | --- |
-| NASA R1 v2 / R1CountNetV1 | Historical physical deployment; 2,058-nucleus fresh replay reported | Passed the original seven NASA biological-fidelity criteria within the documented scope; retain as NASA reference |
-| DNAi v3 | Repeated 27-window physical replay reported, with identical reconstructed results | Retain as physical DNA-fiber reference; broader assay validation remains incomplete |
-| Spotiflow `general` | All 63 engineering inputs reportedly qualified on physical KL720 using the higher-precision deployment | Retain in the reusable deployment collection; poor native NASA quantification remains, so it is not NASA accuracy-qualified |
-| New NASA MobileNetV2 | GPU training and eligible trained-graph screening reported | Additional physical NASA qualification pending; male-1 export remains excluded |
-| New NASA ResNet18 | Trained graph supported and female-fold BIE generated | BIE failed two frozen degradation criteria; no qualified NEF/device rollout |
-| DNAi v4 / v5 and Spotiflow `synth_complex` | Physical characterization or conversion investigations reported | Experimental; recorded biological or export failures remain open |
-| Perilipin2, γH2AX and micronuclei | Compiler, reader and detector investigations reported | Exploratory; no new accurate deployed assay established |
+| NASA R1 v2 | 2,058-nucleus frozen replay | Original seven fidelity criteria passed on three held-out sources |
+| DNAi v3 | 27 windows across three fiber fields | FP512 correspondence characterized on those fields |
+| Spotiflow general | 63 engineering inputs | Native NASA focus-count accuracy remains unqualified |
+| ResNet18 female full-neural INT16 | Both 48-input runs matched every simulator word. All 48 complete responses repeated byte-for-byte. | Eight development fidelity gates passed. Independent-source confirmation is pending. |
+
+Standard INT8 ResNet18 and MobileNetV2 retain their failed development decisions.
+DNAi v4/v5 and Spotiflow synth_complex retain their experimental status.
 
 The detailed [status table](docs/PROJECT_STATUS.md) and
 [evidence ledger](docs/PROGRESS_EVIDENCE_20261124.md) retain numerical results and
@@ -57,17 +48,12 @@ precision variants do not increase the architecture-family count.
 
 ## Development priorities
 
-1. **Consolidate the working PoC.** Integrate the actual qualified Windows
-   source for NASA R1 v2, DNAi v3 and Spotiflow `general`, with one discoverable
-   catalogue, explicit model identities and consistent result records.
-2. **Qualify an additional NASA architecture.** Carry an eligible candidate
-   through trained ONNX parity, training-only calibration, BIE, NEF and paired
-   physical accuracy assessment. A single-fold success is partial development
-   evidence until the intended evaluation is complete.
-3. **Expand useful model breadth.** Evaluate released models on appropriate
-   public references, retain faithful KL720 implementations, and record
-   task-specific suitability separately. A model can be hardware-qualified
-   while unsuitable for NASA 53BP1 quantification.
+1. Register independent sources, blinded sample-level references and prospective
+   acceptance criteria for NASA 53BP1 burden. [Study design](docs/NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md)
+2. Use the existing paired predictions to quantify the contribution of the three
+   saturated development outputs. [Saturation analysis](docs/NASA_RESNET18_SATURATION_20261130.md)
+3. Screen released models for additional biological measurements, starting with
+   micronucleus frequency and comet-tail DNA. [Candidate assessment](docs/PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md)
 
 The [integration plan](docs/POC_INTEGRATION_PLAN.md) defines completion criteria.
 The [NASA multi-model plan](docs/NASA_MULTI_MODEL_PLAN.md) retains the benchmark
@@ -101,9 +87,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\screen_nas
 The shared training/export entry point is `radedge-nasa`. The lightweight
 application entry point is `radedge`; use `--help` to inspect available commands.
 The generic NASA application batch path is currently CPU-only; historical
-physical replay uses the dedicated runner above. The later Spotiflow and DNAi
-one-command launchers reported from Windows require source import before they
-can be advertised as commands available from this repository.
+physical replay uses the dedicated runner above. The catalogue identifies each
+reference launcher and its physical scope. ResNet18 uses the [guarded
+Windows replay](docs/NASA_RESNET18_NEURAL16_WINDOWS.md).
 
 ## Accuracy and interpretation
 

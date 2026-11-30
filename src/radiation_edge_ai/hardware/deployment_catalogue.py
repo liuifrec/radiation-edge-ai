@@ -12,6 +12,7 @@ NASA = "nasa-53bp1-r1-v2"
 DNAI = "dnai-fiber-v3"
 SPOT = "spotiflow/general@full_int16_transport"
 MOBILENET = "nasa-mobilenetv2"
+RESNET16 = "nasa-resnet18-female@neural16"
 RUN_BACKENDS = {NASA: ("kl720",), DNAI: ("kl720",), SPOT: ("pytorch", "onnx", "kl720")}
 
 NASA_ROOT = "models/nasa_bps_53bp1/r1_v2_deployment/kneron_nef/"
@@ -22,11 +23,14 @@ REFERENCES = {
         "scope": "Frozen 2,058-nucleus physical replay",
         "scientific": "Passed seven original fidelity criteria for the documented cohort",
         "runner": "scripts/windows/run_nasa_kl720.py",
+        "engineering": {"physical_kl720": "passed", "physical_nuclei": 2058},
         "artifacts": {
             "nef": (NASA_ROOT + "r1_countnet_v2_final_kl720.nef",
                     "d04f02855a8a82ae7cb5ff48af91eee69c341142d1097469890385bd23ee097b"),
             "physical_smoke_freeze": (NASA_ROOT + "physical_smoke_hardware/physical_smoke_pass_freeze.json",
                                       "224b754235ebcd22eb053ca1f279043f3b74e9e3b461ed1f8dad26beddfa679d"),
+            "physical_replay": ("scratch/nasa_kl720_20261117T012356Z_c82c4017/replay_receipt.json",
+                                "1f33253ae8c801354745d4de71b178fe9c3938b0c0aa0537076b1520bfb90bc7"),
         },
     },
     DNAI: {
@@ -34,6 +38,7 @@ REFERENCES = {
         "scope": "Frozen three-field batch, nine windows per field",
         "scientific": "FP512 agreement characterized on three fields; population fidelity remains open",
         "runner": "scripts/windows/run_dnai_hardware_baseline.py",
+        "engineering": {"physical_kl720": "passed", "physical_windows": 27},
         "artifacts": {
             "nef": (DNAI_ROOT + "nef/unet_mobileone_s1_512x512_v3.nef",
                     "4b3dfec9a61c99e186dd4b8482fa5b06e6a4958f325ed4a0db0546f1dcab2bfc"),
@@ -104,11 +109,16 @@ def catalogue():
     precision = json.loads(Path(__file__).with_name("nasa_precision_variants.json").read_bytes())
     for key, candidate in precision.items():
         rows[key] = {
-            **candidate, "track": "experimental", "fold": "fold_female_role",
+            **candidate, "track": candidate.get("track", "experimental"), "fold": "fold_female_role",
             "endpoint": "Continuous 53BP1 burden, aggregated per sample",
             "scope": candidate.get("scope", "Training-only precision experiment"),
             "scientific": "Independent biological evaluation pending",
         }
+    profiles = json.loads(Path(__file__).with_name("physical_reference_profiles.json").read_bytes())
+    if set(profiles) != {key for key, row in rows.items() if row["track"] == "physical_reference"}:
+        raise ValueError("Every physical reference needs a scoped assay and performance record")
+    for key, profile in profiles.items():
+        rows[key].update(profile)
     return rows
 
 

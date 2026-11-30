@@ -9,16 +9,16 @@ from radiation_edge_ai.nasa_bps.multimodel_nef import passing_metrics
 from radiation_edge_ai.nasa_bps.multimodel_ptq import sha256
 
 
-def test_precision_variants_are_individually_identified_and_simulation_only():
+def test_precision_variants_keep_their_individual_dispositions():
     models = {r["id"]: r for r in catalogue.report()["models"]}
     keys = ["nasa-mobilenetv2@datapath16", "nasa-mobilenetv2@neural16", "nasa-resnet18-female@neural16"]
     variants = [models[k] for k in keys]
     assert len({r["artifacts"]["bie"]["sha256"] for r in variants}) == 3
     for r in variants:
-        assert r["track"] == "experimental"
         assert r["desktop_backends"] == []
-        assert r["engineering"]["physical_kl720"] == "not_run"
     for r in variants[:2]:
+        assert r["track"] == "experimental"
+        assert r["engineering"]["physical_kl720"] == "not_run"
         assert r["engineering"]["nef_compilation"] == "blocked_pending_development_fidelity"
         assert "nef" not in r["artifacts"]
         assert r["engineering"]["development_regression"] == "not_selected"
@@ -38,7 +38,15 @@ def test_neural16_catalogue_distinguishes_development_regression_and_scientific_
     assert engineering["nef_compilation"] == "passed"
     assert (engineering["compiled_model_id"], engineering["compiled_model_version"],
             engineering["nef_bytes"]) == (32783, 1, 51392996)
-    assert engineering["device_load_verified"] is False
+    assert result["track"] == "physical_reference"
+    assert engineering["device_load_verified"] is True
+    assert engineering["physical_kl720"] == "passed"
+    assert engineering["physical_training_witnesses_per_run"] == engineering["repeat_identical_raw_packets"] == 48
+    assert engineering["physical_panel_runs"] == 2 and engineering["physical_words_matching_simulator"] == 96
+    assert engineering["physical_max_abs_error"] == engineering["physical_mean_abs_error"] == 0
+    assert result["artifacts"]["repeatability_audit"]["sha256"] == (
+        "b16dd458e8cf8ce70bad400bce7a16faa72458a1cb0f3c2e949f4769997006cb"
+    )
     assert engineering["nef_simulation"] == "passed"
     assert engineering["nef_simulation_panel"] == "48 frozen training witnesses"
     assert engineering["max_abs_transport_vs_bie_foci_per_nucleus"] == 0.0

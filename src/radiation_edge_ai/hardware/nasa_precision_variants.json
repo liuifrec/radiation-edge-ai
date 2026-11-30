@@ -1,6 +1,8 @@
 {
   "nasa-resnet18-female@neural16": {
     "architecture": "resnet18",
+    "track": "physical_reference",
+    "runner": "scripts/windows/run_resnet_neural16_kl720.ps1",
     "scope": "Known female-source development regression",
     "precision_recipe": "neural16",
     "engineering": {
@@ -26,8 +28,14 @@
       "nef_simulation_panel": "48 frozen training witnesses",
       "max_abs_transport_vs_bie_foci_per_nucleus": 0.0,
       "measured_transport_words_equal_to_twice_native": 48,
-      "device_load_verified": false,
-      "physical_kl720": "not_run",
+      "device_load_verified": true,
+      "physical_kl720": "passed",
+      "physical_training_witnesses_per_run": 48,
+      "physical_panel_runs": 2,
+      "physical_words_matching_simulator": 96,
+      "repeat_identical_raw_packets": 48,
+      "physical_max_abs_error": 0.0,
+      "physical_mean_abs_error": 0.0,
       "training_disposition": "descriptive_comparator_prospective_protocol_prepared",
       "training_nonpilot_nuclei": 47,
       "training_nonpilot_mae": 0.010918236000740782
@@ -76,6 +84,22 @@
       "nef_simulation_invocation": [
         "scratch/nasa_resnet_neural16_dev_20261127_v1/nef_sim/invocation.json",
         "63aa23524860bf90334fa32fc8b23d49cc67380e5b176c09efea77927d006cf9"
+      ],
+      "physical_smoke": [
+        "scratch/nasa_resnet_neural16_dev_20261127_v1/replay_smoke_0581bac590834b9da06dee744026f141/receipt.json",
+        "4157c1aa0a470d8607dd090ad78b9a009f99fa8b6f966d0896019e73531d38ff"
+      ],
+      "physical_first_panel": [
+        "scratch/nasa_resnet_neural16_dev_20261127_v1/replay_training_ba039c6b31d440788be2ea1a95d68376/receipt.json",
+        "0f85edd35b087a5ec4fcfc5a44ddb5078ccefda802200da101e352ba886c7d46"
+      ],
+      "physical_repeat_panel": [
+        "scratch/nasa_resnet_neural16_dev_20261127_v1/replay_training_89f321ef34dc487e890fcaab81a7c1d4/receipt.json",
+        "6de7e989966739b975ed8a289239fb52905159c2369ff3c06673e19a431c9cc7"
+      ],
+      "repeatability_audit": [
+        "milestones/resnet18_four_model_20261130/resnet18_repeatability.json",
+        "b16dd458e8cf8ce70bad400bce7a16faa72458a1cb0f3c2e949f4769997006cb"
       ]
     }
   },
