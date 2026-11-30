@@ -1,6 +1,6 @@
 # Windows research workspace
 
-Install the host application once, from the source checkout, with a Windows Python 3.9 or newer that includes Tk. The installer creates a dedicated external environment and installs NumPy and Pillow. Use the same source checkout when starting the workspace.
+Install the host application once with a Windows Python 3.9 or newer that includes Tk. The installer creates a dedicated external environment and installs NumPy and Pillow. A versioned local release supports operation independently of the development checkout, including installation from a local wheelhouse. [Acquisition and stable release instructions](RESEARCH_ACQUISITIONS.md)
 
 ```powershell
 .\scripts\windows\install_research_workspace.ps1 -Python python -DataRoot D:\radiation-edge-ai-data
@@ -22,10 +22,12 @@ On a fresh host, add `-WithSpotiflow` to the install command to install its scie
 
 | Pipeline | Frozen reference and physical scope | New research inputs | Measurements and scientific scope |
 | --- | --- | --- | --- |
-| NASA R1 v2 | Review archive or launch one resident batch of 2,058 nuclei | Existing NASA assay JSON, CPU ONNX | Latent continuous 53BP1 burden averaged by sample. Three-source historical evaluation |
-| DNAi v3 | Archived FP512/physical mask comparisons, [CPU FP512 reference replay](DNAI_FP512_CPU_REFERENCE.md), or 27-window KL720 batch with one upload | Frozen fields only. Advanced tools accept prepared reference windows | Matched fibers, foreground Dice, tract length and ratio. Three fields characterized against FP512 |
-| Spotiflow general, full INT16 transport | Review 63 cases or launch the guarded 63-crop physical panel | One registered grayscale crop on KL720. Single, folder and CSV on CPU PyTorch or CPU ONNX | Spot coordinates, crop count and masked target count. NASA training-source accuracy is insufficient for a qualified burden assay |
-| ResNet18 female-fold neural16 | Review both trials or launch the guarded 48-training-witness batch with authenticated smoke | Frozen panel only | Higher-precision sample burden. Development regression passed eight gates on the known female panel |
+| NASA R1 v2 | Review archive or launch one resident batch of 2,058 nuclei | Paired FITC/DAPI crops on CPU ONNX or the new resident USB adapter. Prepared JSON retains its existing CPU workflow | Latent continuous 53BP1 burden averaged by sample. Three-source historical evaluation |
+| DNAi v3 | Archived FP512/physical mask comparisons, [CPU FP512 reference replay](DNAI_FP512_CPU_REFERENCE.md), or 27-window KL720 batch with one upload | CPU FP512 on 1024 × 1024 RGB fields with declared 0.26 µm/pixel | Matched fibers, foreground Dice, tract length and ratio. Three fields characterized against FP512 |
+| Spotiflow general, full INT16 transport | Review 63 cases or launch the guarded 63-crop physical panel | Single, folder and CSV on CPU PyTorch, CPU ONNX or the new resident USB adapter | Spot coordinates, crop count and masked target count. NASA training-source accuracy is insufficient for a qualified burden assay |
+| ResNet18 female-fold neural16 | Review both trials or launch the guarded 48-training-witness batch with authenticated smoke | Paired FITC/DAPI crops using the original FP32 CPU graph or the full-neural INT16 resident USB adapter | Higher-precision sample burden. Development regression passed eight gates on the known female panel |
+
+New research-input USB batch routes have offline transport and device-double tests. Live deployment testing of these new routes requires a separate hardware trial. [Acquisition requirements](RESEARCH_ACQUISITIONS.md)
 
 For a prepared R1 run the workspace verifies the selected ONNX digest, normalized float32 tensor range, shape, third plane and the executed model identity. Stain assignment and native-scale crop preparation come from the input provenance. The core adapter validates the sample metadata, starts an ONNX worker per nucleus and verifies the transaction. The workspace then exports the sample means, package identity and receipt. A CPU smoke through this entrypoint processed three training nuclei from three sources. Each source contributed one nucleus, so those three values are an operator check and carry no accuracy estimate.
 
