@@ -1,0 +1,44 @@
+# Evidence for the first methods manuscript and prospective RP
+
+**Working title**
+
+A ground-based multi-model edge AI platform for quantitative radiation microscopy
+
+**Primary contribution**
+
+Researchers can run local measurements with explicit assay and backend identities, inspect scientific outputs and trace each result to its inputs and model. The paper can report current public-data accuracy and measured deployment fidelity within each named population. A prospective RP can build on these results before a source-independent study is complete.
+
+## Main figures
+
+| Figure | Research question and panels | Executable source and evidence | Interpretation |
+| --- | --- | --- | --- |
+| 1. Running a research assay | Import a microscopy crop or a manifest, select a model and backend, inspect coordinates or masks, follow a result to the receipt | Windows workspace and external Spotiflow research batch. Capture screenshots using only the demonstrator inputs. Export an actual overlay and its matching table row | Reproducible local operation. Report supported input shape and any supplied target mask |
+| 2. Retention of the NASA response | Paired sample means and exposed-minus-sham changes by source, radiation and time. Include standard INT8 failure and full-neural INT16 | `scripts/analysis/report_resnet_precision_regression.py`; paired tables and two-source development audit. The 24 bags yield 12 contrasts. Supplement the figure with R1's separate historical panel | Refers to OSD-366 ground irradiation. R1 and ResNet use different panels. Sample means carry the biological reference. Physical ResNet measurements cover 48 training witnesses |
+| 3. What the image models measure | Show matched FP512/physical DNAi class maps for all three fields, counts and instance F1. Show released native vs converted point detections on fixed crops, including a masked target nucleus | Authenticated exports via `radiation_edge_ai.reference_results` and Spotiflow training-source demo. DNAi archive includes field-level fiber counts, foreground Dice, length and ratio disagreements | A high point-match F1 against native measures deployment fidelity. DNAi instance preservation and biological reference accuracy need separate comparisons |
+| 4. Cost on physical hardware | Plot load per model and USB median/p95 per unit. Show host timing only where recorded and distinguish the two ResNet batches. Report NEF bytes and compiler allocations | November 30 manifest and the physical timing and memory tables. 2,058 R1 nuclei, 27 DNAi windows, 63 Spotiflow crops and two × 48 ResNet submissions | Host costs depend on the measured boundary. A compiled address span excludes firmware and host RAM. Energy was unmeasured |
+
+Report the NASA development reference MAE of 0.695999 foci/nucleus for original FP32 and 0.697980 for full-neural INT16. The all-zero mean error on physical witnesses refers to exact simulator agreement there. DNAi v3 physical counts against FP512 were 12/14, 13/11 and 10/11. The Spotiflow engineering panel matched native points at F1 0.988889, while its original NASA training-source bag MAE was 11.724. Include both comparisons. [NASA development results](../docs/NASA_RESNET18_NEURAL16_DEVELOPMENT_RESULTS.md) · [Four-model evidence](../docs/FOUR_MODEL_KL720_MILESTONE_20261130.md)
+
+## Supplement and reproducibility checklist
+
+The public DNAi demonstration reopened three fields and twelve reader masks from Zenodo v2. All 24 recomputed foreground Dice values (two sets of predictions per annotation) reproduced the archived comparisons to within 1e-12. Mean physical-to-reader foreground Dice across the four graders was 0.538 for `1__tile_4`, 0.302 for `2__tile_9` and 0.343 for `16__tile_5`. For `2__tile_9`, grader H4 contributed zero valid fibers while H1, H2 and H3 contributed 10, 10 and 16. Retain that row and its denominator in the supplement. [Acquisition and comparison command](../docs/RESEARCH_WORKSPACE.md#reproduce-the-public-dna-fiber-comparison)
+
+The paired NASA regression figure can be rebuilt from the authenticated external tables. This rerun reproduced the historical PNG and all four CSV hashes. The regenerated PDF has a new file identity. Run the following command from the checkout with its `src` on `PYTHONPATH`, using an environment with NumPy and Matplotlib.
+
+```powershell
+$data = 'D:\radiation-edge-ai-data\scratch'
+python scripts/analysis/report_resnet_precision_regression.py --run "$data\nasa_resnet_neural16_dev_20261127_v1" --historical "$data\nasa_resnet18_female_bie_readout_20261118T060725Z_438c78b7\comparison" --out "$data\resnet_paper_figure_new"
+```
+
+- **S1, datasets and membership.** Record accession, acquisition date, license, version, public file identities, prespecified exclusions, source/experiment IDs, and annotations available for the endpoint. The NASA BPS benchmark permits unrestricted use and contains projections of nine-plane stacks. DNAi v2 includes 20 test images with four graders each and specifies CC BY 4.0. Provide dataset attribution with every reused panel. [NASA BPS registry](https://registry.opendata.aws/bps_microscopy/) · [DNAi data record](https://zenodo.org/records/18868353)
+- **S2, deployment chain.** Record original training source, graph boundary, weights, ONNX, BIE and NEF hashes where available, channel order, input and output layouts, radix, scales, toolchain and device identity. Include both Spotiflow output heads and both ResNet native and transport scalar descriptors. Authenticate the November 30 evidence index at `eeca18f1958072c3967b192988bbad079d1ad33864584965f50f7b04e72b2a66`.
+- **S3, measurements.** Archive unrounded predictions, units, grouping code, criteria frozen before each readout, failures and exact memberships. Record matching distances or IoUs, unmatched detections, denominators and differences by field/source. Previously examined panels are regression or descriptive demonstrations.
+- **S4, physical benchmarks.** Separate cold load, resident USB exchange, host processing, number of uploads and actual observations. Preserve raw-response links, receipt digests and the two repeatability batches. Missing latency components should remain blank.
+- **S5, candidates.** Record checkpoint license separately from code and data. Native results precede graph parity, IP placement, PTQ, compiled simulator and device acquisition. Report the last completed stage for each candidate, including failed graph exports or accuracy checks.
+- **Before submission.** Regenerate each plot from its designated frozen tables into a new external directory. Compare all numerical data and paired membership, inspect figure labels/scale and contributor attribution, build and install the source release, and run the regression suite. Keep scientific files under their original access and distribution terms.
+
+## Prospective RERF RP objectives
+
+1. **Acquisition and reference standardization.** With participating laboratories, record optics, physical pixel size, objective, exposure, channels and z sampling. Compare reader annotations on prespecified fields and stages. Establish an auditable blinded reference workflow, including discordance resolution.
+2. **Independent biological qualification.** Enroll previously unused sources under approved governance. Select the primary endpoint before access. Estimate donor/experiment-level variance from a dedicated pilot, choose margins with biological investigators, power a source-level paired design, and lock the analysis before unblinding. Independent units are donors or experiments, not the number of nuclei in a field. Include missingness and acquisition-site sensitivity analyses.
+3. **Research deployment.** Assess operator workload, failure recovery, acquisition-to-result latency and reproducibility across sites. Use de-identified research identifiers, access controls and an agreed data-retention plan. An RP application can cite current engineering receipts as feasibility evidence while requesting support for these prospective aims.

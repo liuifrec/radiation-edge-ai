@@ -37,7 +37,16 @@ def main(argv=None):
     parser.add_argument("--data-root", default=os.environ.get(
         "RADEDGE_DATA_ROOT", r"D:\radiation-edge-ai-data" if os.name == "nt"
         else str(Path.home() / "radiation-edge-ai-data")))
+    parser.add_argument("--advanced", action="store_true", help="Open the legacy manifest and package tools")
+    parser.add_argument("--discover", action="store_true", help="Print the workspace inventory and enumerate USB descriptors")
     args = parser.parse_args(argv)
+    if args.discover:
+        from radiation_edge_ai.research_workflow import discover
+        print(json.dumps(discover(args.data_root, scan=True), indent=2))
+        return 0
+    if not args.advanced:
+        from radiation_edge_ai.research_desktop import launch
+        return launch(args.data_root)
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, ttk
 

@@ -1,5 +1,7 @@
 # Manuscript Outline
 
+**Current manuscript plan, November 30.** The ground-based multi-model platform paper now uses the [evidence index and figure plan](EVIDENCE_INDEX.md). It includes all four physically demonstrated pipelines, public-data demonstrations, benchmark supplements and the reproducibility checklist. The November 24 outline below records the earlier NASA-centered proposal and its evidence cut-off.
+
 **Scope updated 2026-11-24:** edge AI for space radiation biology through NASA
 public-data benchmarking, supported by a reusable local model collection.
 The [current status](../docs/PROJECT_STATUS.md) distinguishes historical records,

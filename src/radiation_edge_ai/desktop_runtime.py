@@ -100,6 +100,7 @@ class Job:
     assay_id: Optional[str]
     hardware_requested: bool
     output: Optional[str]
+    runtime_source_root: Optional[str] = None
 
 
 def build_job(settings: Settings, repo: Path, action: str,
@@ -264,7 +265,8 @@ def run_job(job: Job, settings: Settings, repo: Path,
     (folder / "request.json").write_text(
         json.dumps(request, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(repo / "src")
+    execution_root = Path(job.runtime_source_root) if job.runtime_source_root else repo
+    env["PYTHONPATH"] = str(execution_root / "src")
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8:backslashreplace"
     env["RADEDGE_DATA_ROOT"] = str(root)
@@ -278,7 +280,7 @@ def run_job(job: Job, settings: Settings, repo: Path,
     try:
         with (folder / "console.raw").open("xb") as raw, \
                 (folder / "console.txt").open("x", encoding="utf-8") as text:
-            with subprocess.Popen(list(job.argv), cwd=str(repo), env=env,
+            with subprocess.Popen(list(job.argv), cwd=str(execution_root), env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   shell=False, bufsize=0) as process:
                 assert process.stdout is not None

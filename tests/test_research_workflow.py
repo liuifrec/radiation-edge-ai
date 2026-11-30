@@ -1,0 +1,140 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from radiation_edge_ai import research_workflow as w
+from radiation_edge_ai.reference_results import checked, measurements
+
+
+def inventory(tmp_path):
+    root = tmp_path / "external"
+    root.mkdir()
+    return {"data_root": str(root), "runtimes": dict.fromkeys(w.RUNTIMES, sys.executable),
+            "port": None, "timeout_ms": 10000}
+
+
+def test_offline_exports_cover_complete_physical_catalogue(tmp_path):
+    available = inventory(tmp_path)
+    physical = {k for k, v in w.catalogue().items() if v["track"] == "physical_reference"}
+    assert physical == set(w.MODELS)
+    for model in physical:
+        _, job = w.make_job(tmp_path / "source", available, model, w.FROZEN, w.ARCHIVE)
+        assert job.hardware_requested is False
+        assert "radiation_edge_ai.reference_results" in job.argv
+        assert job.assay_id == model and model in job.argv
+    assert not w.choices(w.DNAI, w.RESEARCH)
+
+
+def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
+    available = inventory(tmp_path)
+    args = tmp_path / "source", available, w.SPOT, w.RESEARCH
+    _, job = w.make_job(*args, w.ONNX, str(tmp_path), cancel=tmp_path / "signal")
+    assert (job.hardware_requested, job.source) == (False, None)
+    assert job.argv[job.argv.index("--backend") + 1] == "onnx"
+    assert "--cancel-file" in job.argv
+    with pytest.raises(ValueError, match="file"):
+        w.make_job(*args, w.NPU, str(tmp_path))
+    with pytest.raises(ValueError, match="no runner"):
+        w.make_job(tmp_path / "source", available, w.RESNET16, w.RESEARCH, w.ONNX, str(tmp_path))
+
+
+def test_manifest_cannot_override_user_assay_or_backend(tmp_path):
+    inv = inventory(tmp_path)
+    manifest = tmp_path / "input.json"
+    manifest.write_text(json.dumps({"assay_id": w.DNAI, "backend": "cpu-onnx"}))
+    with pytest.raises(ValueError, match="differs"):
+        w.make_job(tmp_path / "checkout", inv, w.NASA, w.RESEARCH, w.ONNX, str(manifest))
+
+
+def test_archive_hash_changed_or_escaping_is_rejected(tmp_path):
+    example = tmp_path / "image.png"
+    example.write_bytes(b"contents")
+    with pytest.raises(ValueError, match="failed authentication"):
+        checked(tmp_path, example.name, "0" * 64)
+    sub = tmp_path / "data"
+    sub.mkdir()
+    with pytest.raises(ValueError, match="failed authentication"):
+        checked(sub, "../image.png", w.sha256(example))
+
+
+def test_measures_keep_missing_target_count(tmp_path):
+    record = {"rows": [{"case_id": "engineering", "physical_counts": {"crop": 2, "target": None},
+                        "reference_counts": {"crop": 2, "target": None},
+                        "timings_ms": {"send_receive": 1.5, "end_to_end": 2.0}}]}
+    row, = measurements(w.SPOT, record)
+    assert row["target_count"] is None and row["crop_count"] == 2
+
+
+def test_discovery_respects_explicit_missing_plus_and_never_infers(tmp_path, monkeypatch):
+    monkeypatch.setenv("RADEDGE_KL720_PYTHON", str(tmp_path / "missing.exe"))
+    for var, _ in w.RUNTIMES.values():
+        if var != "RADEDGE_KL720_PYTHON":
+            monkeypatch.setenv(var, sys.executable)
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: pytest.fail("unexpected process execution"))
+    found = w.discover(tmp_path, scan=True)
+    assert found["device"]["state"] == "PLUS runtime missing"
+    assert found["runtimes"]["nasa"] == str(Path(sys.executable).resolve())
+    assert all(a["state"] == "missing" for a in found["artifacts"][w.SPOT].values())
+
+
+def test_resnet_physical_requires_authenticated_smoke(tmp_path, monkeypatch):
+    inv = inventory(tmp_path)
+    root = Path(inv["data_root"])
+    relative, digest = w.catalogue()[w.RESNET16]["artifacts"]["physical_smoke"]
+    smoke = root / relative
+    smoke.parent.mkdir(parents=True)
+    smoke.write_bytes(b"wrong")
+    args = tmp_path / "src", inv, w.RESNET16, w.FROZEN, w.NPU
+    with pytest.raises(ValueError, match="smoke receipt"):
+        w.make_job(*args)
+    monkeypatch.setattr(w, "sha256", lambda file: digest if Path(file) == smoke else "")
+    _, job = w.make_job(*args)
+    assert job.hardware_requested and "-Execute" in job.argv and "Training" in job.argv
+    assert str(smoke) in job.argv and digest in job.argv
+
+
+def test_spotiflow_panel_binds_all_three_original_sources(tmp_path, monkeypatch):
+    names = {"scripts/windows/run_spotiflow_physical_panel.py": "script_sha256",
+             "src/radiation_edge_ai/hardware/spotiflow.py": "host_adapter_sha256",
+             "src/radiation_edge_ai/_kl720_worker.py": "usb_worker_sha256"}
+    smoke = {}
+    monkeypatch.setenv("RADEDGE_SPOTIFLOW_REFERENCE_REPO", str(tmp_path))
+    for name, key in names.items():
+        p = tmp_path / name
+        p.parent.mkdir(exist_ok=True, parents=True)
+        p.write_bytes(key.encode())
+        smoke[key] = w.sha256(p)
+    assert w.spotiflow_reference_source(tmp_path, smoke) == tmp_path
+    p.write_bytes(b"different worker")
+    with pytest.raises(ValueError, match="November 20"):
+        w.spotiflow_reference_source(tmp_path, smoke)
+
+
+def test_nasa_manifest_rejects_substituted_onnx(tmp_path):
+    inv = inventory(tmp_path)
+    graph = tmp_path / "other.onnx"
+    graph.write_bytes(b"different weights")
+    manifest = tmp_path / "input.json"
+    manifest.write_text(json.dumps({"assay_id": w.NASA, "backend": "cpu-onnx", "model": graph.name}))
+    with pytest.raises(ValueError, match="model identity"):
+        w.make_job(tmp_path / "checkout", inv, w.NASA, w.RESEARCH, w.ONNX, str(manifest))
+
+
+def test_nasa_research_inputs_enforce_frozen_tensor_contract(tmp_path, monkeypatch):
+    import numpy as np
+    source = tmp_path / "manifest.json"
+    graph = tmp_path / "registered.onnx"
+    graph.write_bytes(b"registered test graph")
+    monkeypatch.setattr(w, "R1_ONNX_SHA", w.sha256(graph))
+    source.write_text(json.dumps({"model": graph.name, "items": [{"input": "crop.npy"}]}))
+    arr = np.zeros((1, 3, 256, 256), dtype=np.float32)
+    np.save(tmp_path / "crop.npy", arr)
+    w.validate_burden_inputs(source)
+    for channel, invalid in [(2, 1), (0, -0.01), (1, float("nan"))]:
+        broken = arr.copy()
+        broken[0, channel, 0, 0] = invalid
+        np.save(tmp_path / "crop.npy", broken)
+        with pytest.raises(ValueError, match="normalized float32"):
+            w.validate_burden_inputs(source)
