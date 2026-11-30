@@ -1,0 +1,55 @@
+{
+  "id": "mndino-v1",
+  "track": "experimental",
+  "scope": "Three predefined regions of published S-BIAD2809 test fields",
+  "endpoint": "Micronuclei per 100 primary nuclei and separate semantic masks",
+  "engineering": {
+    "native": "measured PyTorch CUDA",
+    "raw_onnx": "opset 13 failed on antialiased bicubic positional interpolation",
+    "onnx_parity": "passed three fixed-shape witnesses after folding the exact invariant position table at opset 14",
+    "logits_compared": 98304,
+    "sign_changes": 0,
+    "maximum_absolute_difference": 0.0003948211669921875,
+    "kl720_ip": "blocked before placement by the native Kneron ONNX 1.7.0 graph checker",
+    "pinned_schema_rejections": {"Resize": 2, "Reshape": 26, "Split": 12, "Squeeze": 36},
+    "bie": "not attempted",
+    "nef": "not attempted",
+    "physical_kl720": "not attempted",
+    "gpu_model": "NVIDIA GeForce RTX 2070 Super",
+    "gpu_native_seconds_cold_first_roi": 22.73313110001618,
+    "gpu_native_seconds_subsequent_rois": [0.4977743999916129, 0.5010539999930188],
+    "gpu_peak_allocated_bytes": 522026496
+  },
+  "biological_accuracy": {
+    "scope": "Three central 320 by 320 regions from author's test partition",
+    "reference_micronuclei": 42,
+    "predicted_micronuclei": 34,
+    "matched_micronuclei_iou_ge_0_5": 25,
+    "micronucleus_f1": 0.6578947368421053,
+    "reference_primary_nuclei": 111,
+    "predicted_primary_nuclei": 107,
+    "radiation_response": "not evaluated"
+  },
+  "independent_source_validation": "Pending prospective evaluation",
+  "provenance": {
+    "data": "https://doi.org/10.6019/S-BIAD2809",
+    "data_license": "CC0",
+    "code": "https://github.com/CaicedoLab/micronuclei-detection/tree/a11074f6397e1d81041299fa58f5dc95fa322a2a",
+    "code_license": "MIT",
+    "weights": "https://huggingface.co/CaicedoLab/mnDINO/tree/ae6385d9384bc4a607ee4c1e2e2af3a8581475cb",
+    "weight_license": "MIT",
+    "backbone": "https://github.com/facebookresearch/dinov2/tree/7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+    "backbone_license": "Apache-2.0"
+  },
+  "artifacts": {
+    "checkpoint": ["scratch/platform_research_20261130_v1/mndino/mnDINO_v1.pth", "cefd08c6a5dfcc636d8c2ff888ec0dd6ddcc9127295b05e9b2aa8c8be0cb6a7d"],
+    "membership": ["scratch/platform_research_20261130_v1/mndino/test-panel/membership.json", "ee90717b0f0171777e58bf9644d7449ebe09c084000691cd832d641c5b69ec60"],
+    "native_receipt": ["scratch/platform_research_20261130_v1/mndino/native-01/native.json", "322aebc3d0f3dbeed39c411b1994834354d4525aa25c3b0c3eca0bb14d6808ff"],
+    "raw_export_failure": ["scratch/platform_research_20261130_v1/mndino/raw-export-01/export.json", "7bb72e308fa8a7f10e6434801ae5e43618caa2bfb74af2ebb35357c61fb3dc1a"],
+    "onnx": ["scratch/platform_research_20261130_v1/mndino/fixed-position-01/mndino.onnx", "1a654828c886552d1ae3e0869b92ec491c7112589a715398721ad65f1898e27b"],
+    "onnx_parity": ["scratch/platform_research_20261130_v1/mndino/fixed-position-01/export.json", "6431333e13160ea77f33384517a3bdd26232f740db2770d5ecabf62d800b91ae"],
+    "kl720_screen": ["scratch/platform_research_20261130_v1/mndino/vendor-01/screen.json", "0e999171016dd7829335be814213524798448460b3bc8c63104af191140c7e39"],
+    "kl720_schema_inventory": ["scratch/platform_research_20261130_v1/mndino/schema-01/schema.json", "1e4ff2ece7e950ae61218ae7861bb66bc8943bba4569e1027846e006d619e9ca"],
+    "resize_parity": ["scratch/platform_research_20261130_v1/mndino/resize-01/resize.json", "77796ce6bafcf22e07401054622ad8cff960a83d63fab75ee5c2092fd47c16ea"]
+  }
+}
