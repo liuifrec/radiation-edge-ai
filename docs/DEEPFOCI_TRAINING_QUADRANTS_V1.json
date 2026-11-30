@@ -1,0 +1,10 @@
+{
+  "protocol": "deepfoci-nhdf-quadrants-v1",
+  "field": "NHDF/NHDF_30min PI/IR 0,5Gy_30min PI/0001/",
+  "selection": "Four disjoint 96 by 96 by 48 crops centered at floor(one-quarter or three-quarters of each dimension), measured on the author's 505 by 681 by 48 resized grid",
+  "origins_yxz": [[78,122,0],[78,462,0],[330,122,0],[330,462,0]],
+  "model_sha256": "3f4f8e82ab5fbe30f2946f78efcb70a05b2e3fc36875a0a74c29b3bc2ff80e33",
+  "endpoints": ["points_53BP1","points_gH2AX"],
+  "matching": "Use original channel-specific stored T, h and d, one-to-one distances up to ten voxels in the resized coordinate frame; report null F1 when both sets are empty.",
+  "scope": "Training demonstration with original specimens and released model, all four regions retained. The separately measured central crop is excluded from the quadrant summary."
+}

@@ -21,7 +21,7 @@ def sha(path):
     return digest.hexdigest()
 
 
-def worker():
+def worker(graph_name="mndino.onnx", model_id=32793):
     from radiation_edge_ai.nasa_bps import kneron_candidate_screen as sdk
 
     root = Path("/evidence")
@@ -30,7 +30,7 @@ def worker():
         onnx, ktc, optimizer = sdk._load_runtime()
         report["versions"] = {"onnx": onnx.__version__, "ktc": getattr(ktc, "__version__", None)}
         report["stage"] = "vendor ONNX checker"
-        graph = onnx.load("/source/mndino.onnx")
+        graph = onnx.load(str(Path("/source") / graph_name))
         onnx.checker.check_model(graph)
         report["stage"] = "vendor ONNX optimizer"
         optimize = optimizer.optimize if optimizer else ktc.onnx_optimizer.onnx2onnx_flow
@@ -48,7 +48,7 @@ def worker():
         before = sdk.snapshot_artifacts(roots)
         started = time.time_ns()
         with sdk._vendor_log(root / "evaluation.log"):
-            result = ktc.ModelConfig(32793, "0001", "720", onnx_model=graph).evaluate()
+            result = ktc.ModelConfig(model_id, "0001", "720", onnx_model=graph).evaluate()
             print(result)
         copied, _ = sdk.harvest_artifacts(roots, before, started, root)
         status = sdk.classify_evidence(
@@ -195,6 +195,31 @@ def screen(source, output, schema_only=False):
         and all(row["allclose"] and row["sign_changes"] == 0 for row in parity["witnesses"])
     ):
         raise ValueError("Exact parity-qualified mnDINO graph required")
+    return run_screen(
+        source, output, "schema-worker" if schema_only else "worker", GRAPH, "export.json"
+    )
+
+
+def screen_mnfinder(source, output):
+    source, output = source.resolve(), output.resolve()
+    graph = "620f3992612aa4cb3d90ad95ce146e62a8107d9ad682d68698b52b5f54b939ec"
+    receipt = source / "parity.json"
+    parity = json.loads(receipt.read_text(encoding="utf-8"))
+    if (
+        sha(receipt) != "7a08a4a9212324693274f7cb65b2ad8cf7fd633d68741e2b85b0c7da813055cf"
+        or parity.get("passed") is not True
+        or sha(source / "mnfinder.onnx") != graph
+        or parity.get("onnx_sha256") != graph
+        or len(parity.get("witnesses", [])) != 16
+        or not all(
+            w["finite"] and w["allclose"] and w["argmax_changes"] == 0 for w in parity["witnesses"]
+        )
+    ):
+        raise ValueError("Exact parity-qualified MNFinder graph required")
+    return run_screen(source, output, "mnfinder-worker", graph, receipt.name)
+
+
+def run_screen(source, output, mode, digest, parity_filename):
     output.mkdir(parents=True, exist_ok=False)
     (output / "work").mkdir()
     script = Path(__file__).resolve()
@@ -235,7 +260,7 @@ def screen(source, output, schema_only=False):
         "-u",
         "-B",
         "/screen.py",
-        "schema-worker" if schema_only else "worker",
+        mode,
     ]
     start = time.monotonic()
     with (output / "vendor.log").open("xb") as log:
@@ -244,10 +269,10 @@ def screen(source, output, schema_only=False):
     receipt = {
         "image": IMAGE,
         "command": cmd,
-        "onnx_sha256": GRAPH,
-        "export_receipt_sha256": sha(source / "export.json"),
+        "onnx_sha256": digest,
+        "export_receipt_sha256": sha(source / parity_filename),
         "artifacts": artifacts,
-        "stage": "pinned ONNX schema inventory" if schema_only else "KL720 IP screen",
+        "stage": "pinned ONNX schema inventory" if mode == "schema-worker" else "KL720 IP screen",
         "returncode": process.returncode,
         "elapsed_seconds": time.monotonic() - start,
         "physical_execution": False,
@@ -259,6 +284,8 @@ def screen(source, output, schema_only=False):
 if __name__ == "__main__":
     if sys.argv[1:] == ["worker"]:
         worker()
+    elif sys.argv[1:] == ["mnfinder-worker"]:
+        worker("mnfinder.onnx", 32795)
     elif sys.argv[1:] == ["schema-worker"]:
         schema_worker()
     else:
@@ -268,7 +295,10 @@ if __name__ == "__main__":
         modes = cli.add_mutually_exclusive_group()
         modes.add_argument("--schema-only", action="store_true")
         modes.add_argument("--resize-parity", action="store_true")
+        modes.add_argument("--mnfinder", action="store_true")
         args = cli.parse_args()
         if args.resize_parity:
             sys.exit(resize_parity(args.export_dir, args.output))
+        if args.mnfinder:
+            sys.exit(screen_mnfinder(args.export_dir, args.output))
         sys.exit(screen(args.export_dir, args.output, args.schema_only))

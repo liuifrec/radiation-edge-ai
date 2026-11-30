@@ -1,0 +1,18 @@
+{
+  "protocol": "mnfinder-attention-128-v1",
+  "upstream_commit": "3b38ec991895b152e98af2b320ac5219edda1399",
+  "archive_sha256": "b1cba82e492803359665dae7f988ad341a71b5abf09383ea2e95a3cf8d39ea8e",
+  "weights_sha256": "fa5dab66009d7e53b2f17b0bdac13b7d372c59f905af5b936422da756fcb1d18",
+  "cohort": "all 16 tagged test-data TIFF fields; central 320 by 320 antigen-independent region by integer floor; unchanged image pixel grid",
+  "scientific_metrics": "MN and nuclear counts, one-to-one IoU >= 0.5, Dice, per-100-nuclei burden. Score the Attention semantic masks by 4-connected components. Keep true nuclear and MN IDs. Include clipped objects. Parent prediction outside this stage.",
+  "witnesses": "first author-prepared 128 by 128 window from every region; two channels consisting of DNA and independently normalized Sobel of DNA",
+  "graph_contract": "one float32 NCHW input [1,2,128,128], one float32 NCHW output [1,3,128,128] in background, nucleus, micronucleus order",
+  "native_onnx_gates": {
+    "finite_correct_shapes_all_witnesses": true,
+    "absolute_tolerance": 0.00001,
+    "relative_tolerance": 0.0001,
+    "maximum_argmax_disagreements": 0
+  },
+  "vendor": "pinned image sha256:2207d99c9f78deef90647a3da3047ec3f7942ec689385a586fee476f77e89041; all parity gates required; require explicit placement evidence before PTQ",
+  "selection": "Published test regions characterize both research endpoints and conversion; they are excluded from tuning or calibration."
+}
