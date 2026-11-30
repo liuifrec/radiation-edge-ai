@@ -1,0 +1,57 @@
+{
+  "nasa-53bp1-r1-v2": {
+    "biological_accuracy": "Physical sample MAE was 0.7922 foci/nucleus against the NASA reference, with direction agreement on 10/11 contrasts.",
+    "independent_source_validation": "Historical frozen evaluation on three held-out biological sources, 22 bags and 11 contrasts.",
+    "physical_performance": {
+      "unit": "nucleus",
+      "observations": 2058,
+      "measurement_date": "2026-11-17",
+      "usb_median_ms": 4.0014,
+      "usb_p95_ms": 4.40803,
+      "receipt": "physical_replay"
+    }
+  },
+  "dnai-fiber-v3": {
+    "biological_accuracy": "Accuracy against population-level human fiber annotations remains unqualified. The three-field study compared counts, matched instances and morphology against FP512.",
+    "independent_source_validation": "Broader fiber-level biological validation remains open.",
+    "physical_performance": {
+      "unit": "512 x 512 window",
+      "observations": 27,
+      "measurement_date": "2026-11-18",
+      "usb_median_ms": 113.8967,
+      "usb_p95_ms": 114.4893,
+      "receipt": "physical_replay"
+    }
+  },
+  "spotiflow/general@full_int16_transport": {
+    "biological_accuracy": "Native NASA training-source bag MAE was 11.724 foci/nucleus.",
+    "independent_source_validation": "Independent NASA 53BP1 counting accuracy remains unqualified.",
+    "physical_performance": {
+      "unit": "engineering input",
+      "observations": 63,
+      "measurement_date": "2026-11-20",
+      "usb_median_ms": 57.5402,
+      "usb_p95_ms": 57.79074,
+      "host_to_count_median_ms": 67.1782,
+      "host_to_count_p95_ms": 68.79466,
+      "receipt": "physical_panel"
+    }
+  },
+  "nasa-resnet18-female@neural16": {
+    "biological_accuracy": "Known female development BIE sample MAE was 0.697980 foci/nucleus against the NASA references across 24 bags.",
+    "independent_source_validation": "New-source confirmation pending. The 48 physical witnesses are training-role nuclei.",
+    "physical_performance": {
+      "unit": "training nucleus",
+      "unique_inputs": 48,
+      "observations": 96,
+      "measurement_date": "2026-11-30",
+      "panel_runs": 2,
+      "usb_median_ms": 88.79615,
+      "usb_p95_ms": 89.639775,
+      "host_to_host_median_ms": 106.06915,
+      "host_to_host_p95_ms": 119.494225,
+      "resident_host_witnesses_per_second": 9.197532091363087,
+      "receipt": "repeatability_audit"
+    }
+  }
+}

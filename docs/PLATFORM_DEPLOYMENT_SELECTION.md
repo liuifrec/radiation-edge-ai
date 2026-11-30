@@ -1,10 +1,11 @@
 # Select a model and backend
 
-The catalogue registers three additional female-fold NASA BIEs. Use the
-model keys `nasa-mobilenetv2@datapath16`, `nasa-mobilenetv2@neural16`
-and `nasa-resnet18-female@neural16` with `--verify` to authenticate each
-binary, vendor precision report and actual training readout. The three
-entries remain experimental. [Training fidelity, selection and IP estimates](NASA_CROSS_ARCHITECTURE_PRECISION_RESULTS.md)
+The catalogue registers four physical reference pipelines. The
+`nasa-resnet18-female@neural16` entry includes the audited 48-witness
+qualification and its identical repeat. Its dedicated Windows launcher
+uses an authenticated physical smoke receipt. Both MobileNetV2 precision
+candidates remain experimental. [ResNet18 commands](NASA_RESNET18_NEURAL16_WINDOWS.md) ·
+[Four-model qualification](FOUR_MODEL_KL720_MILESTONE_20261130.md)
 
 The experimental `nasa-mobilenetv2` entry identifies the female-fold checkpoint,
 two FP32 graphs, standard INT8 BIE and its completed comparison. Seven of eight
