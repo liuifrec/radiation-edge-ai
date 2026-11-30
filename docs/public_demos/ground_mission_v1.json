@@ -1,0 +1,399 @@
+{
+  "schema": "radedge.ground-mission/1",
+  "dataset": "NASA BPS microscopy / OSD-366",
+  "schedule": "accelerated simulated arrivals; published ground exposures",
+  "selection": "First two available IDs per source, well, particle, dose and time in the 47-crop training-source table",
+  "backend": "CPUExecutionProvider",
+  "downlink_budget_bytes": 65536,
+  "thumbnail_count": 2,
+  "models": {
+    "r1": "a65718a8f07d5bcd8707bae78d8f730d56047db21e575fa55ba5396adc49a07e",
+    "spotiflow": "02f77830ef524c9fe55a71ba2f4e3fe3cf4aeaf914123f256675dfd37b4bf7b4"
+  },
+  "acquisitions": [
+    {
+      "id": "BPSR1V2D_04903",
+      "inputs": {
+        "fitc": {
+          "filename": "P250_73665642094-G3_005_037_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P250_73665642094-G3_005_037_proj.tif",
+          "sha256": "366307fba17fdb64ab6fa08be901c2e1cf6e8a41a2215a3c2b9a47e41d970df0"
+        },
+        "dapi": {
+          "filename": "P250_73665642094-G3_005_037_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P250_73665642094-G3_005_037_DAPI.tif",
+          "sha256": "ee25c637b15b4daad6d839dae367a25765878fa4df1d47bf33ddecc275f888bb"
+        },
+        "mask": {
+          "filename": "P250_73665642094-G3_005_037_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P250_73665642094-G3_005_037_MASK.tif",
+          "sha256": "38259702d57ea559a9b292ce1efd9701cb468583c0a9c6df463c2d463cb9b10d"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P250_G3_C57_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.0,
+      "post_exposure_h": 24,
+      "target_label": 37,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 0
+    },
+    {
+      "id": "BPSR1V2D_04914",
+      "inputs": {
+        "fitc": {
+          "filename": "P250_73665642094-G3_003_023_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P250_73665642094-G3_003_023_proj.tif",
+          "sha256": "9672909cb81edb07ad0925407a71ad63ee9fdd125e7b012a008cd9c6421142f1"
+        },
+        "dapi": {
+          "filename": "P250_73665642094-G3_003_023_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P250_73665642094-G3_003_023_DAPI.tif",
+          "sha256": "99f964ccc9541b9017af6d635297d150efe9e577d2a29cf764c96d5340b3cd12"
+        },
+        "mask": {
+          "filename": "P250_73665642094-G3_003_023_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P250_73665642094-G3_003_023_MASK.tif",
+          "sha256": "1514f6d007648d95fbef931753a9bf20d42d8e2d1792b8a3a71ee88198931f22"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P250_G3_C57_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.0,
+      "post_exposure_h": 24,
+      "target_label": 23,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 30
+    },
+    {
+      "id": "BPSR1V2D_05214",
+      "inputs": {
+        "fitc": {
+          "filename": "P248_73665445941-G3_001_040_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P248_73665445941-G3_001_040_proj.tif",
+          "sha256": "92dddbd888048d38fea7c39a4e2ac846ec6737c027addd28da735ed912d4eba8"
+        },
+        "dapi": {
+          "filename": "P248_73665445941-G3_001_040_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P248_73665445941-G3_001_040_DAPI.tif",
+          "sha256": "89faa42793e84ea707d5cdbfb14e68d193337966dbed69d59345d6ba6861305c"
+        },
+        "mask": {
+          "filename": "P248_73665445941-G3_001_040_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P248_73665445941-G3_001_040_MASK.tif",
+          "sha256": "a45451e8932e45cbaefac806a06b951e5d08eac21af769faad7a660d06b2da79"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P248_G3_C57_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.82,
+      "post_exposure_h": 24,
+      "target_label": 40,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 60
+    },
+    {
+      "id": "SIMULATED-MISSING-ACQUISITION",
+      "inputs": {
+        "fitc": {
+          "filename": "P248_73665445941-G3_001_040_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P248_73665445941-G3_001_040_proj.tif",
+          "sha256": "92dddbd888048d38fea7c39a4e2ac846ec6737c027addd28da735ed912d4eba8"
+        },
+        "dapi": {
+          "filename": "P248_73665445941-G3_001_040_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P248_73665445941-G3_001_040_DAPI.tif",
+          "sha256": "89faa42793e84ea707d5cdbfb14e68d193337966dbed69d59345d6ba6861305c"
+        },
+        "mask": {
+          "filename": "P248_73665445941-G3_001_040_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P248_73665445941-G3_001_040_MASK.tif",
+          "sha256": "a45451e8932e45cbaefac806a06b951e5d08eac21af769faad7a660d06b2da79"
+        }
+      },
+      "delivered": false,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P248_G3_C57_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.82,
+      "post_exposure_h": 24,
+      "target_label": 40,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 90
+    },
+    {
+      "id": "BPSR1V2D_05215",
+      "inputs": {
+        "fitc": {
+          "filename": "P248_73665445941-G3_010_009_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P248_73665445941-G3_010_009_proj.tif",
+          "sha256": "5c6e75256c67862142f9b02e847a4eaa1d2b8994bc50631e434e5488af7fd6a8"
+        },
+        "dapi": {
+          "filename": "P248_73665445941-G3_010_009_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P248_73665445941-G3_010_009_DAPI.tif",
+          "sha256": "6c77a33642a3de69474da38b75d32ccd75e5d25bbda9c6cb1d8faae0a03ab881"
+        },
+        "mask": {
+          "filename": "P248_73665445941-G3_010_009_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P248_73665445941-G3_010_009_MASK.tif",
+          "sha256": "a49d2ee15238965f0d4bf23156efa7878eed294068d1026df25b1ac5ed00a19a"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P248_G3_C57_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.82,
+      "post_exposure_h": 24,
+      "target_label": 9,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 120
+    },
+    {
+      "id": "BPSR1V2D_02608",
+      "inputs": {
+        "fitc": {
+          "filename": "P253_73666050044-C6_023_009_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P253_73666050044-C6_023_009_proj.tif",
+          "sha256": "0ccc2cff65d41ccf31c76c695bf2c809449996b0233d2902ba71295ebf31df32"
+        },
+        "dapi": {
+          "filename": "P253_73666050044-C6_023_009_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P253_73666050044-C6_023_009_DAPI.tif",
+          "sha256": "963e7ac2563269c6dad8792282937d127b201899170d484815bcd2f87be4a7d3"
+        },
+        "mask": {
+          "filename": "P253_73666050044-C6_023_009_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P253_73666050044-C6_023_009_MASK.tif",
+          "sha256": "d9ac376d510420b5b4bfc320101931089330d6d510dd3d0e6265b92e07c5c99b"
+        }
+      },
+      "delivered": true,
+      "source": "BALBCM2",
+      "well": "BALBCM2_P253_C6_BALBC_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.0,
+      "post_exposure_h": 48,
+      "target_label": 9,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 150
+    },
+    {
+      "id": "BPSR1V2D_02983",
+      "inputs": {
+        "fitc": {
+          "filename": "P251_73665707362-C6_028_005_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P251_73665707362-C6_028_005_proj.tif",
+          "sha256": "68244dc071ae52444378c1533ea39014e777e1447606c7083621badba1089294"
+        },
+        "dapi": {
+          "filename": "P251_73665707362-C6_028_005_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P251_73665707362-C6_028_005_DAPI.tif",
+          "sha256": "f085629cedcba716dbbe1d04e65ae046bb465c28e73d7c2fb2d317bc937dfcf8"
+        },
+        "mask": {
+          "filename": "P251_73665707362-C6_028_005_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P251_73665707362-C6_028_005_MASK.tif",
+          "sha256": "52b9e23fbf54d6b7832b47f74e8f9aee637f47aace5f5a0957dd7040694c4f8d"
+        }
+      },
+      "delivered": true,
+      "source": "BALBCM2",
+      "well": "BALBCM2_P251_C6_BALBC_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.82,
+      "post_exposure_h": 48,
+      "target_label": 5,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 180
+    },
+    {
+      "id": "BPSR1V2D_02992",
+      "inputs": {
+        "fitc": {
+          "filename": "P251_73665707362-C6_003_004_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P251_73665707362-C6_003_004_proj.tif",
+          "sha256": "6dbad830f08d515aaadfc5877fc4d9ebe3d3c395581ad98fb20ece2585a64cbb"
+        },
+        "dapi": {
+          "filename": "P251_73665707362-C6_003_004_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P251_73665707362-C6_003_004_DAPI.tif",
+          "sha256": "0a4de94b1237163d80deb9b8906be5378bd6f2d86cc35da1bbd67f21fb234907"
+        },
+        "mask": {
+          "filename": "P251_73665707362-C6_003_004_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P251_73665707362-C6_003_004_MASK.tif",
+          "sha256": "97dc643b9d3c9f4570991389afe0d72cf5b74635a438c63d0453e80580ce30be"
+        }
+      },
+      "delivered": true,
+      "source": "BALBCM2",
+      "well": "BALBCM2_P251_C6_BALBC_MALE_1",
+      "particle": "Fe",
+      "dose_gy": 0.82,
+      "post_exposure_h": 48,
+      "target_label": 4,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 210
+    },
+    {
+      "id": "BPSR1V2D_05609",
+      "inputs": {
+        "fitc": {
+          "filename": "P286_73668871024-E6_002_013_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P286_73668871024-E6_002_013_proj.tif",
+          "sha256": "7d5000d3c61b97049f1ae294d0d21afcccaf116c6b5e0d14806b19ad97017bb7"
+        },
+        "dapi": {
+          "filename": "P286_73668871024-E6_002_013_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P286_73668871024-E6_002_013_DAPI.tif",
+          "sha256": "77e90195f9450df9edbb23eef06f51cfff3d73343572170956f6c1ddc3172767"
+        },
+        "mask": {
+          "filename": "P286_73668871024-E6_002_013_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P286_73668871024-E6_002_013_MASK.tif",
+          "sha256": "6f4910e86cd133c2ed8fdadffea49f54192f24491c0a61799fb65621cf683b3a"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P286_E6_C57_MALE_1",
+      "particle": "X-ray",
+      "dose_gy": 0.0,
+      "post_exposure_h": 48,
+      "target_label": 13,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 240
+    },
+    {
+      "id": "BPSR1V2D_05611",
+      "inputs": {
+        "fitc": {
+          "filename": "P286_73668871024-E6_002_044_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P286_73668871024-E6_002_044_proj.tif",
+          "sha256": "510bf4d33f9de391f0279148b061e0ca2cdd41b240dce3ed1c8020768449df2a"
+        },
+        "dapi": {
+          "filename": "P286_73668871024-E6_002_044_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P286_73668871024-E6_002_044_DAPI.tif",
+          "sha256": "66cc97e54f65662d6805a5bde3714df3da12d676ea7981ae31eb41624dbf2d25"
+        },
+        "mask": {
+          "filename": "P286_73668871024-E6_002_044_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P286_73668871024-E6_002_044_MASK.tif",
+          "sha256": "316098349de2a9e3e2b2493e352a518efa4872e17077629a4b5e345e35602720"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P286_E6_C57_MALE_1",
+      "particle": "X-ray",
+      "dose_gy": 0.0,
+      "post_exposure_h": 48,
+      "target_label": 44,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 270
+    },
+    {
+      "id": "BPSR1V2D_05913",
+      "inputs": {
+        "fitc": {
+          "filename": "P288_73669012104-E6_007_005_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P288_73669012104-E6_007_005_proj.tif",
+          "sha256": "a9d09a6a9f6f17c82eee73cf5d9953d8ef9bf8135ca985d3ea3408baf53420c6"
+        },
+        "dapi": {
+          "filename": "P288_73669012104-E6_007_005_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P288_73669012104-E6_007_005_DAPI.tif",
+          "sha256": "1ec231b6460465041768eb89474e8de583ae3775d8083f3af09f141957b41c44"
+        },
+        "mask": {
+          "filename": "P288_73669012104-E6_007_005_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P288_73669012104-E6_007_005_MASK.tif",
+          "sha256": "a19e1bfbdbbc54015872524ae6c5eaa17326ed267c712f659c18c7213d61f136"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P288_E6_C57_MALE_1",
+      "particle": "X-ray",
+      "dose_gy": 1.0,
+      "post_exposure_h": 48,
+      "target_label": 5,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 300
+    },
+    {
+      "id": "BPSR1V2D_05930",
+      "inputs": {
+        "fitc": {
+          "filename": "P288_73669012104-E6_002_020_proj.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/train/P288_73669012104-E6_002_020_proj.tif",
+          "sha256": "a027c390b67db9bc16da18806ba2bc750961f36adade46e17bdd9c1f8beca6b8"
+        },
+        "dapi": {
+          "filename": "P288_73669012104-E6_002_020_DAPI.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P288_73669012104-E6_002_020_DAPI.tif",
+          "sha256": "2a37d9344dcf89654c102160b66e2bbe199f8856dbde727fd1f369be82a4d1e7"
+        },
+        "mask": {
+          "filename": "P288_73669012104-E6_002_020_MASK.tif",
+          "url": "https://nasa-bps-training-data.s3.us-west-2.amazonaws.com/Microscopy/DAPI_MASK_images/P288_73669012104-E6_002_020_MASK.tif",
+          "sha256": "8e19bb3f8c5d0191da9fe5b2b104452571c44563e07cbb524460c3c8b0890aac"
+        }
+      },
+      "delivered": true,
+      "source": "C57BLM1",
+      "well": "C57BLM1_P288_E6_C57_MALE_1",
+      "particle": "X-ray",
+      "dose_gy": 1.0,
+      "post_exposure_h": 48,
+      "target_label": 20,
+      "assays": [
+        "r1",
+        "spotiflow"
+      ],
+      "simulated_arrival_min": 330
+    }
+  ]
+}
