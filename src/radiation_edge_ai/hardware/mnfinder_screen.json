@@ -1,0 +1,73 @@
+{
+  "id": "mnfinder-attention-128",
+  "track": "experimental",
+  "scope": "Central 320 × 320 regions of all 16 tagged MNFinder test fields",
+  "endpoint": "Micronuclei per 100 visible primary nuclear objects with separate semantic masks",
+  "engineering": {
+    "native": "Strict released TensorFlow 2.16.1 graph and HDF5 checkpoint on Windows CPU",
+    "parameters": 31902183,
+    "onnx_parity": "16/16 fixed inputs passed prospective absolute/relative tolerance and exact argmax requirements",
+    "probabilities": 786432,
+    "maximum_absolute_error": 0.0000011958181858062744,
+    "argmax_changes": 0,
+    "onnx_bytes": 127631007,
+    "onnx_nodes": 108,
+    "onnx_ops": {"Conv":31,"Relu":22,"MaxPool":4,"Unsqueeze":8,"Tile":8,"Transpose":10,"Reshape":8,"Add":4,"Sigmoid":4,"Mul":4,"Concat":4,"Softmax":1},
+    "kl720_ip": "Pinned graph checker and optimizer returned. The 240-second in-container limit expired during IP evaluation with no placement report.",
+    "kl720_screen_exit": 124,
+    "kl720_screen_host_seconds": 425.937999999966,
+    "bie": "not attempted",
+    "nef": "not attempted",
+    "physical_kl720": "not attempted",
+    "cpu_warm_median_seconds_per_crop": 2.4217894000466913
+  },
+  "biological_accuracy": {
+    "fields": 16,
+    "reference_micronuclei": 142,
+    "predicted_micronuclei": 137,
+    "matched_micronuclei_iou50": 99,
+    "reference_primary_nuclei": 203,
+    "predicted_primary_nuclei": 202,
+    "matched_primary_nuclei_iou50": 190,
+    "parent_associations": "outside the isolated submodel"
+  },
+  "independent_source_validation": "Pending prospective evaluation; published test partition",
+  "provenance": {
+    "code": "https://github.com/hatch-lab/mnfinder/tree/3b38ec991895b152e98af2b320ac5219edda1399",
+    "code_license": "MIT",
+    "study": "https://doi.org/10.7554/eLife.101579",
+    "data": "https://github.com/hatch-lab/mnfinder/tree/3b38ec991895b152e98af2b320ac5219edda1399/src/mnfinder/test-data",
+    "weights": "https://fh-pi-hatch-e-eco-public.s3.us-west-2.amazonaws.com/mn-segmentation/models/Attention.tar.gz",
+    "weight_and_image_redistribution": "Separate permission not established from the inspected archive and repository license"
+  },
+  "artifacts": {
+    "checkpoint": [
+      "scratch/mission_platform_v2/mnfinder/Attention/final.weights.h5",
+      "fa5dab66009d7e53b2f17b0bdac13b7d372c59f905af5b936422da756fcb1d18"
+    ],
+    "membership": [
+      "scratch/mission_platform_v2/mnfinder/panel-01/panel.json",
+      "6c878446db29ef1b095c31f32bf61aac67a2890de92c9d15e97549cdae9632a2"
+    ],
+    "native": [
+      "scratch/mission_platform_v2/mnfinder/mnfinder-native-01/native.json",
+      "e913e531bcb99cf821b37182a02abd793bace2326098f02d2618b2dc6ebb5fe6"
+    ],
+    "onnx": [
+      "scratch/mission_platform_v2/mnfinder/onnx-01/mnfinder.onnx",
+      "620f3992612aa4cb3d90ad95ce146e62a8107d9ad682d68698b52b5f54b939ec"
+    ],
+    "parity": [
+      "scratch/mission_platform_v2/mnfinder/onnx-01/parity.json",
+      "7a08a4a9212324693274f7cb65b2ad8cf7fd633d68741e2b85b0c7da813055cf"
+    ],
+    "comparison": [
+      "scratch/mission_platform_v2/mnfinder/comparison-02/summary.json",
+      "3c76aecf6611233f3ef33dd399dc6683d146eaf6350fbd87e39e55375872b26f"
+    ],
+    "kl720_screen": [
+      "scratch/mission_platform_v2/mnfinder/kl720-01/screen.json",
+      "fd0b5212beaa18d9e0e367a9857487d214fe30ea2daff61775111f189a4ed794"
+    ]
+  }
+}
