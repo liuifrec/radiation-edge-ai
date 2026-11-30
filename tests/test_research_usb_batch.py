@@ -1,0 +1,145 @@
+"""Offline device doubles exercise resident sequencing without importing Kneron PLUS."""
+import hashlib
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+
+from radiation_edge_ai import research_usb_worker as w
+
+
+class Node:
+    def __init__(self, shape, layout, radix, scale):
+        self.data_layout = layout
+        self.tensor_shape_info = NS(v1=NS(shape_npu=shape))
+        self.quantization_parameters = NS(v1=NS(quantized_fixed_point_descriptor_list=[NS(radix=radix,scale=NS(value=scale))]))
+
+    def get_member_variable_dict(self):
+        return {"layout": self.data_layout, "shape": list(self.tensor_shape_info.v1.shape_npu)}
+
+
+class Response:
+    def __init__(self, number, nodes):
+        self.header = {"product_id": 0x720, "inference_number": number, "crop_number": 0, "num_output_node": nodes}
+
+
+class Simulator:
+    def __init__(self, selected, bad_number=False):
+        self.loads = []
+        self.sends = []
+        self.bad_number = bad_number
+        self.core = NS(load_model=self.load_model)
+        self.ModelTensorDataLayout = NS(KP_MODEL_TENSOR_DATA_LAYOUT_4W4C8B=1,KP_MODEL_TENSOR_DATA_LAYOUT_1W16C8BHL=2,
+                                       KP_MODEL_TENSOR_DATA_LAYOUT_8W1C16B=3, KP_MODEL_TENSOR_DATA_LAYOUT_1W16C8B=4,
+                                       KP_MODEL_TENSOR_DATA_LAYOUT_16W1C8B=5)
+        self.ChannelOrdering = NS(KP_CHANNEL_ORDERING_CHW=1)
+        self.GenericDataInferenceDescriptor = self.GenericInputNodeData = NS
+        inp = Node(w.INPUT_SHAPES[selected],1 if selected==w.NASA else 2,
+                   {w.NASA:7,w.RESNET16:15,w.SPOT:14}[selected],1.)
+        outs = ([Node((1,1,128,128),3,10,1.8784334659576416),Node((1,3,128,128),3,14,1.7976793050765991)]
+                if selected==w.SPOT else [Node(w.SINGLE,3,13,w.neural16.SCALE)])
+        self.model = NS(id=w.MODEL_IDS[selected],version=int("8b29",16) if selected==w.NASA else 1,
+                        input_nodes=[inp],output_nodes=outs)
+        self.smoke = {"input_descriptor":inp.get_member_variable_dict(),"output_descriptors":[n.get_member_variable_dict() for n in outs]}
+        self.inference = NS(generic_data_inference_send=self.send,generic_data_inference_receive=self.receive,
+                            generic_inference_retrieve_float_node=self.floating,generic_inference_retrieve_fixed_node=self.fixed)
+
+    def load_model(self, group, nef):
+        self.loads.append(nef)
+        return NS(models=[self.model])
+
+    def send(self, group, req):
+        self.sends.append(req.inference_number)
+        assert req.model_id == self.model.id and len(req.input_node_data_list[0].buffer)>0
+
+    def receive(self, group):
+        return Response(self.sends[-1]+int(self.bad_number),len(self.model.output_nodes))
+
+    def fixed(self,index,*_):
+        return NS(ndarray=np.full(w.usb.descriptor_shape(self.model.output_nodes[index]),-1234,np.int16))
+
+    def floating(self,index,*_):
+        radix,scale=w.usb.kl720_quantization(self.model.output_nodes[index])
+        return NS(ndarray=self.fixed(index).ndarray.astype(np.float32)/np.float32(2**radix*scale))
+
+
+@pytest.mark.parametrize("model",list(w.MODEL_IDS))
+def test_one_resident_upload_and_numbered_packets(tmp_path, monkeypatch, model):
+    kp=Simulator(model)
+    monkeypatch.setattr(w.usb,"record_raw_receive",lambda received,path,index:{"header":received.header})
+    rows=[]
+    for i in range(3):
+        p=tmp_path/f"{i}.npy"
+        x=np.zeros(w.INPUT_SHAPES[model],np.float32)
+        x[0,0,0,0]=.25+i/8
+        np.save(p,x)
+        rows.append({"item_id":str(i),"tensor":p.name,"tensor_sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
+    state={"rows":[]}
+    w.resident(kp,object(),b"nef",{"model":model,"rows":rows},tmp_path,tmp_path,state,kp.smoke)
+    assert kp.loads==[b"nef"] and kp.sends==[0,1,2] and state["model_uploads"]==1
+    assert len({r["packed_sha256"] for r in state["rows"]})==3
+
+
+def test_misnumbered_response_stops_before_second_input(tmp_path,monkeypatch):
+    kp=Simulator(w.RESNET16,bad_number=True)
+    monkeypatch.setattr(w.usb,"record_raw_receive",lambda received,path,index:{"header":received.header})
+    p=tmp_path/"x.npy"
+    np.save(p,np.zeros(w.neural16.SHAPE,np.float32))
+    row={"item_id":"x","tensor":p.name,"tensor_sha256":w.sha256_file(p)}
+    with pytest.raises(ValueError,match="header"):
+        w.resident(kp,object(),b"nef",{"model":w.RESNET16,"rows":[row,row]},tmp_path,tmp_path,{"rows":[]})
+    assert len(kp.loads)==len(kp.sends)==1
+
+
+def test_missing_execute_defaults_offline(monkeypatch,tmp_path):
+    import sys
+    monkeypatch.setattr(sys,"argv",["worker","--plan","p","--out","o","--model",w.NASA,"--plan-sha256","x","--data-root","d"])
+    seen=[]
+    monkeypatch.setattr(w,"run",lambda args: seen.append(args))
+    w.main()
+    assert seen[0].execute is False and isinstance(seen[0].plan,Path)
+
+
+def test_changed_descriptor_blocks_sending():
+    kp = Simulator(w.RESNET16)
+    kp.model.output_nodes[0].quantization_parameters.v1.quantized_fixed_point_descriptor_list[0].radix = 12
+    with pytest.raises(ValueError, match="transport differs"):
+        w.loaded_contract(kp, kp.model, w.RESNET16, None)
+    assert not kp.sends
+
+
+def test_failure_disconnects_and_persists_receipt(monkeypatch,tmp_path):
+    import sys
+    import json
+    from radiation_edge_ai.hardware import pretrained_models
+    bridge = tmp_path/"site/kp"
+    (bridge/"lib").mkdir(parents=True)
+    dll = bridge/"lib/libkplus.dll"
+    dll.write_bytes(b"test DLL")
+    monkeypatch.setattr(w,"DLL_SHA",w.sha256_file(dll))
+    device = {"product_id":0x720,"kn_number":"0x1234"}
+    system = {"kn_number":"0x1234","firmware_version":"2.2.0-build.615"}
+    smoke = tmp_path/"smoke.json"
+    smoke.write_text(json.dumps({"device":device,"system_info":system}))
+    plan = tmp_path/"plan.json"
+    plan.write_text("{}")
+    monkeypatch.setattr(pretrained_models,"verified_artifact",lambda *args:smoke)
+    monkeypatch.setattr(w,"checked_plan",lambda *args:({"nef_sha256":"fixture","rows":[{}]}, b"nef"))
+    monkeypatch.setattr(w.usb,"scan_descriptors",lambda *args:[None])
+    monkeypatch.setattr(w.usb,"select_kl720",lambda *args:NS(usb_port_id=9,get_member_variable_dict=lambda:device))
+    closed=[]
+    group = object()
+    kp=NS(__file__=str(bridge/"__init__.py"),core=NS(get_version=lambda:"3.2.0",
+          connect_devices=lambda **kwargs:group, set_timeout=lambda **kwargs:None,
+          get_system_info=lambda *args:NS(get_member_variable_dict=lambda:system),disconnect_devices=closed.append))
+    monkeypatch.setitem(sys.modules,"kp",kp)
+    def fail(*args):
+        raise ValueError("injected inference failure")
+    monkeypatch.setattr(w,"resident",fail)
+    args=NS(out=tmp_path/"attempt", data_root=tmp_path, plan=plan,plan_sha256="fixture",
+            model=w.RESNET16,execute=True,port=None)
+    with pytest.raises(ValueError,match="injected"):
+        w.run(args)
+    receipt=json.loads((args.out/"receipt.json").read_bytes())
+    assert closed == [group] and receipt["status"]=="failed" and "injected" in receipt["error"]

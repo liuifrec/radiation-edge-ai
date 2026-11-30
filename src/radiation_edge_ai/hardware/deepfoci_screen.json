@@ -1,0 +1,62 @@
+{
+  "id": "deepfoci-3d-released",
+  "track": "experimental",
+  "scope": "One NHDF 0.5 Gy, 30-minute training field, central and four disjoint quadrant volumes",
+  "endpoint": "Separate 53BP1 and gamma-H2AX 3D focus counts and coordinates",
+  "engineering": {
+    "native": "PyTorch 2.7.0 CPU, restricted checkpoint loading",
+    "parameters": 2188211,
+    "input_shape": [
+      1,
+      3,
+      96,
+      96,
+      48
+    ],
+    "onnx_parity": "not attempted",
+    "kl720_ip": "rank-five graph placement untested",
+    "bie": "not attempted",
+    "nef": "not attempted",
+    "physical_kl720": "not attempted"
+  },
+  "biological_accuracy": {
+    "scope": "Four geometrically prespecified regions of one previously examined acquisition; separate central false-positive example",
+    "points_53BP1": {
+      "reference": 3,
+      "predicted": 5,
+      "matched": 3
+    },
+    "points_gH2AX": {
+      "reference": 27,
+      "predicted": 15,
+      "matched": 13
+    }
+  },
+  "independent_source_validation": "Pending; source-restricted training demonstration",
+  "provenance": {
+    "study": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8668444/",
+    "data": "https://doi.org/10.5281/zenodo.5549971",
+    "data_license": "CC BY 4.0",
+    "code": "https://github.com/tomasvicar/DeepFoci/tree/c22b752569e4ef582e32c9158a522aeae5b9234a",
+    "weights": "https://github.com/tomasvicar/DeepFoci/blob/c22b752569e4ef582e32c9158a522aeae5b9234a/python/foci_detection_training/detection_model.pt",
+    "code_and_weight_license": "No explicit license in the inspected author repository; original external download only"
+  },
+  "artifacts": {
+    "checkpoint": [
+      "scratch/mission_platform_v2/mnfinder/deepfoci/upstream/python/foci_detection_training/detection_model.pt",
+      "3f4f8e82ab5fbe30f2946f78efcb70a05b2e3fc36875a0a74c29b3bc2ff80e33"
+    ],
+    "first_environment_failure": [
+      "scratch/mission_platform_v2/mnfinder/deepfoci/native-01/failure.json",
+      "1b0e5c9b2c40e9b0073d0f29134dbdce261ad5bddf8f39ef576501423ea42a62"
+    ],
+    "center": [
+      "scratch/mission_platform_v2/mnfinder/deepfoci/native-02/native.json",
+      "20ae0c0ca4ca37bebb954c2dced2ae6fb27ecbb1511af457efc1d301486c61c1"
+    ],
+    "quadrants": [
+      "scratch/mission_platform_v2/mnfinder/deepfoci/quadrants-01/quadrants.json",
+      "89827bac73bce50a3fff70da0ec35bd872a27436dff735e423284a32eb39f4a5"
+    ]
+  }
+}

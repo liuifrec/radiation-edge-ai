@@ -1,0 +1,22 @@
+{
+  "version": "compass-raw-heads-v2",
+  "readout": "experimental numerical equivalence of a separately declared neural and host boundary",
+  "source_commit": "ad406c77f9e42dc74e9622de1e7f9104d975e40c",
+  "checkpoint_sha256": "4792f1af1dfeeb038541790bfafc22fb0661c4c98765fce82774eda6b2a51dfd",
+  "archive_sha256": "c071348cdf027bf0eaf433fb57d9cddeee1dc3272401649bdb3ff52f228a09a8",
+  "original_failed_onnx_sha256": "99cc0014b2a1eb15c2181a8ec6cc24bb44d1b6cd8fb6ce34d1bed6800f79c8bb",
+  "original_scalar_audit_sha256": "b238ad01d8bfc07c4a1e4e6faeb169ce2072f2278ebd41d3d22e3da2f05e4d79",
+  "selection": "ascending SHA256 of original case-sensitive filename including extension within each original partition and normal/hard stratum",
+  "engineering": {"partition": "TRAIN_DATA", "per_stratum": 4, "skip_per_stratum": 0},
+  "public_test": {"partition": "TEST_DATA", "per_stratum": 8, "skip_per_stratum": 3},
+  "shape": [1, 3, 704, 960],
+  "raw_outputs": ["p3_logits", "p4_logits", "p5_logits", "mask_coefficients", "mask_prototypes"],
+  "decoded_outputs": ["decoded_dense_head", "mask_prototypes"],
+  "numerical_gate": {"absolute": 0.0001, "relative": 0.0001, "reference": "original fused native FP32 PyTorch", "required": "every finite element, identical float32 dtype and shape"},
+  "native_host_control": "bitwise equality between original native decoded outputs and original raw outputs decoded with the same pinned Detect._inference implementation",
+  "host_gate": "identical per-field instance counts, ordered original class IDs and binary native-resolution masks after identical upstream segmentation postprocessing",
+  "comparison": "also apply unchanged historical decoded-graph tolerance on the eight fresh engineering fields for diagnosis",
+  "public_endpoints": "same upstream native measurements, IoU >= 0.5 one-to-one matches and whole-field foreground Dice as the original six fields; report new sixteen separately",
+  "memory": "inventory actual graph initializers, observed input and outputs; dense INT8/INT16 byte scenarios before alignment, compiler scratch and DDR queues. Vendor IP may be attempted only if revised engineering gates all pass. A compiled memory map is required before PTQ investment. No USB.",
+  "advancement": "Any failed revised gate blocks downstream vendor qualification. Preserve the original six-field failed decision."
+}

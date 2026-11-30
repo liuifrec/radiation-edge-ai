@@ -1,0 +1,20 @@
+# Optional Windows CPython 3.11 environment for the external public MNFinder/StarDist experiment.
+tensorflow==2.16.1
+keras==3.15.1
+numpy==1.26.4
+scipy==1.13.1
+scikit-image==0.24.0
+csbdeep==0.8.1
+pandas==2.2.3
+Pillow==10.4.0
+tifffile==2024.9.20
+albumentations==1.4.3
+cdBoundary==0.8
+platformdirs==4.14.9
+opencv-python-headless==4.9.0.80
+stardist==0.9.1
+setuptools==80.9.0
+tf2onnx==1.16.1
+onnx==1.16.2
+onnxruntime==1.19.2
+protobuf==3.20.3

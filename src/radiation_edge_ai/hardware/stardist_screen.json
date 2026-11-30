@@ -1,0 +1,44 @@
+{
+  "id": "stardist-versatile-fluo",
+  "track": "experimental",
+  "scope": "Central 320 × 320 regions of all 16 tagged MNFinder test fields",
+  "endpoint": "Fluorescent nuclear instances and counts",
+  "engineering": {
+    "native": "StarDist 0.9.1 Windows CPU",
+    "parameters": 1425185,
+    "onnx_parity": "not attempted",
+    "kl720_ip": "not attempted",
+    "bie": "not attempted",
+    "nef": "not attempted",
+    "physical_kl720": "not attempted",
+    "cpu_warm_median_seconds_per_crop": 0.3068413999862969
+  },
+  "biological_accuracy": {
+    "fields": 16,
+    "reference_nuclei": 203,
+    "predicted_nuclei": 250,
+    "matched_iou50": 187
+  },
+  "independent_source_validation": "Pending prospective evaluation",
+  "provenance": {
+    "code": "https://github.com/stardist/stardist/tree/0.9.1",
+    "code_license": "BSD-3-Clause",
+    "weights": "https://github.com/stardist/stardist-models/releases/download/v0.1/python_2D_versatile_fluo.zip",
+    "data": "https://github.com/hatch-lab/mnfinder/tree/3b38ec991895b152e98af2b320ac5219edda1399/src/mnfinder/test-data",
+    "weight_redistribution": "Separate terms not found in the released ZIP"
+  },
+  "artifacts": {
+    "checkpoint": [
+      "scratch/mission_platform_v2/mnfinder/stardist-fluo/weights_best.h5",
+      "42202bd269c8106782316f1a2c75afb3f5ffa65e525c2e155ee0ced3a95da349"
+    ],
+    "native": [
+      "scratch/mission_platform_v2/mnfinder/stardist-native-02/native.json",
+      "5a42e053191a7efcc41dc6ae202c4464dfdd5e818662d0145dae43d3044201af"
+    ],
+    "comparison": [
+      "scratch/mission_platform_v2/mnfinder/comparison-02/summary.json",
+      "3c76aecf6611233f3ef33dd399dc6683d146eaf6350fbd87e39e55375872b26f"
+    ]
+  }
+}
