@@ -93,10 +93,22 @@
       "offline_preflight_elapsed_ms": 1421.954,
       "observed_utc": "2026-11-30T02:07:38.751687Z",
       "model_uploads": 0
+    },
+    "routine_spotiflow_pytorch_onnx_comparison": {
+      "cases": 47,
+      "crop_count_disagreements": 0,
+      "target_nucleus_count_disagreements": 0,
+      "maximum_symmetric_nearest_point_distance_px": 0.000001517871806412559,
+      "paired_figures": 47,
+      "gui_rows_reviewed": 47
     }
   },
   "sha256": {
     "audit.json": "6fdbb359098410258b7480beb62939e5e646c153cdc0c35543d85e5500dd3249",
+    "stable_workspace_review.json": "a5007ef236e95d6ab4228bab35c32d98385da75e7f83059c9620b6338f2a191f",
+    "paired_workspace_spotiflow_final/receipt.json": "c42a02428399f62dc941201cd5d501b30ad7b15c7a623c57b484efd8ae52e319",
+    "paired_workspace_spotiflow_final/measurements.csv": "178a0f2f143ff4b0ebce98cac4632360108dff8cf14e1c78122932c674d472e8",
+    "paired_workspace_review.json": "6d4d75f2cc57e7dd15e10c67f666bc3e7dda2d021cfe06c2f3f3808d68608c74",
     "burden_preparation/receipt.json": "8573977488422c393ca8512f77ff30b8ca47c67306f61929b90e8554935c838c",
     "burden_preparation_scalar/receipt.json": "8ca6f002cdc6c4a4d8c76af7cbc63206d2274e2c09d5be964efbd9e97fe36beb",
     "comparison_resnet.json": "4b84dde824d5709c7f470dc38e3ac265e7c4d94aec3eb77036d0b782d2d63f46",

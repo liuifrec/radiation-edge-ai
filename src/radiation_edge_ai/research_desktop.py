@@ -94,6 +94,7 @@ class Workspace:
         toolbar = ttk.Frame(results)
         toolbar.pack(fill="x")
         ttk.Button(toolbar, text="Open result folder…", command=self.pick_result).pack(side="left")
+        ttk.Button(toolbar, text="Compare two runs…", command=self.compare_results).pack(side="left", padx=6)
         ttk.Button(toolbar, text="Show export files", command=self.open_files).pack(side="left", padx=6)
         self.case_box = ttk.Combobox(toolbar, textvariable=self.case, state="readonly", width=32)
         self.case_box.pack(side="right")
@@ -408,6 +409,30 @@ class Workspace:
             self.error(str(exc))
             return False
 
+    def compare_results(self):
+        from tkinter import filedialog
+        if self.busy:
+            return
+        left = filedialog.askdirectory(parent=self.root, title="Choose the first completed research batch", initialdir=self.data)
+        if not left:
+            return
+        right = filedialog.askdirectory(parent=self.root, title="Choose the matching batch from the other backend", initialdir=Path(left).parent)
+        if not right:
+            return
+        out = self.data / "research_comparisons" / uuid4().hex
+        self.busy = True
+        self.selected()
+        self.refresh.configure(state="disabled")
+        self.status.set("Verifying both research batches and pairing acquisitions…")
+        def worker():
+            try:
+                from .research_compare import compare
+                compare(left, right, out, self.data)
+                self.events.put(("comparison", out))
+            except Exception as exc:
+                self.events.put(("error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
     def open_files(self):
         if self.result_dir:
             if os.name == "nt":
@@ -449,7 +474,9 @@ class Workspace:
                 for box in self.selectors:
                     box.configure(state="readonly")
                 self.selected()
-                if kind == "done":
+                if kind == "comparison":
+                    self.review(value)
+                elif kind == "done":
                     self.launcher = value
                     rec = json.loads(value.read_bytes())
                     self.result_dir = job_result_directory(self.job, value, self.data)

@@ -40,6 +40,18 @@ $env:PYTHONPATH = (Resolve-Path src).Path
 
 A completed CPU receipt authenticates each case, output CSV and overlay. Cancelled work can resume from its original directory with identical inputs and code. Review `sample_measurements.csv` for sample means, `measurements.csv` for individual acquisition times, and `case-*/fibers.csv` for fiber measurements. The elapsed host-to-files and network execution times have separate fields.
 
+## Compare completed research runs
+
+In **Measurements**, choose **Compare two runs** and select the first and second completed run directories. The app verifies the model identities, ordered records inside each run, source and channel metadata, input tensor hashes, arrays and overlays. It matches the two runs by acquisition ID and requires the same membership. Select a paired image in the results viewer. The export contains the source receipt hashes, paired figures and a CSV with both backend identities. Each delta is the second measurement minus the first.
+
+For R1 and ResNet, the CSV gives individual burden differences in foci/nucleus, and `sample_means.csv` reports each sample's two means and their difference. For Spotiflow, it gives whole-crop and target-nucleus counts, symmetric nearest-point distances in image pixels, and neural head errors. Pixel distances are left blank when only one detection set is empty. Timing columns distinguish CPU forward execution from a physical USB round trip. A recorded KL720 comparison requires a completed physical research receipt with matching NEF, device identity, packet order and saved outputs.
+
+~~~powershell
+python -m radiation_edge_ai.research_compare --left D:\radiation-edge-ai-data\research_runs\wellA_cpu --right D:\radiation-edge-ai-data\research_runs\wellA_device --data-root D:\radiation-edge-ai-data --out D:\radiation-edge-ai-data\research_comparisons\wellA
+~~~
+
+For a frozen pair of research runs, supply `--left-sha256` and `--right-sha256` to require the source receipt identities recorded by the experiment.
+
 ## Device-free USB preparation
 
 Run the host adapter in the selected assay runtime. It authenticates the NEF, prepares the inputs and starts PLUS in a separate interpreter. The default action checks the plan, model identity, input hashes and DLL identity entirely offline and writes a receipt with zero uploads.
