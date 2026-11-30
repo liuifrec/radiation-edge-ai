@@ -15,6 +15,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+mission = [
+    "psutil>=5.9",
+]
 analysis = [
     "Pillow>=9",
 ]
