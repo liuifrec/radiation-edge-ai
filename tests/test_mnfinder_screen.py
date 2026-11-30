@@ -6,11 +6,10 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from radiation_edge_ai.deepfoci_public import QUADRANTS, crop_points
-from radiation_edge_ai.mnfinder_screen import REV, compare_witness, dense_ids, read_panel
-
 
 def test_dense_keeps_overlapping_crop_identity():
+    from radiation_edge_ai.mnfinder_screen import dense_ids
+
     original = np.array([[0, 91, 0, 91], [128, 128, 0, 0]])
     np.testing.assert_array_equal(dense_ids(original), [[0, 1, 0, 1], [2, 2, 0, 0]])
     for bad in [np.zeros((3, 3, 1)), np.array([[-1, 0]])]:
@@ -19,6 +18,8 @@ def test_dense_keeps_overlapping_crop_identity():
 
 
 def test_panel_rejects_duplicate_or_unfrozen_sources(tmp_path):
+    from radiation_edge_ai.mnfinder_screen import REV, read_panel
+
     row = {
         "revision": REV,
         "fields": [{"file": f"field-{i:02}.npz", "field": "repeat"} for i in range(16)],
@@ -42,6 +43,8 @@ def test_panel_rejects_duplicate_or_unfrozen_sources(tmp_path):
 
 
 def test_gate_distinguishes_argmax_float_tolerance_and_identity():
+    from radiation_edge_ai.mnfinder_screen import compare_witness
+
     ref = np.zeros((1, 3, 128, 128), dtype=np.float32)
     actual = ref.copy()
     actual[0, 1, 0, 0] = 1e-6
@@ -67,6 +70,8 @@ def test_vendor_requires_authenticated_receipt_before_output(tmp_path):
 
 
 def test_deepfoci_original_xyz_and_crop_membership():
+    from radiation_edge_ai.deepfoci_public import QUADRANTS, crop_points
+
     policy = Path(__file__).resolve().parents[1] / "docs/DEEPFOCI_TRAINING_QUADRANTS_V1.json"
     assert QUADRANTS.tolist() == json.loads(policy.read_text())["origins_yxz"]
     np.testing.assert_array_equal(
