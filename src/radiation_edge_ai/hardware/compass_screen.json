@@ -1,0 +1,47 @@
+{
+  "id": "compass-yolo11x-comet",
+  "track": "experimental",
+  "scope": "Native CPU public demonstration on three normal and three hard original DeepComet test fields.",
+  "endpoint": "Comet instances, background-corrected tail DNA fraction and tail moment",
+  "engineering": {
+    "native_cpu": "passed_six_frozen_fields",
+    "onnx_export": "checked_static_opset11",
+    "onnx_parity": "failed_3_of_11270160_scalar_comparisons",
+    "kl720_ip": "blocked_by_onnx_parity",
+    "bie_fidelity": "not_run",
+    "nef_compilation": "not_run",
+    "physical_kl720": "not_run"
+  },
+  "biological_accuracy": "49 matched of 57 annotated instances and 60 detections. Pooled instance F1 0.837607 at mask IoU 0.5. Mean field foreground Dice 0.759919. Tail-DNA percentages are descriptive.",
+  "independent_source_validation": "Local six-field demonstration uses the training-domain public benchmark. The original authors separately evaluated bat and painted turtle images.",
+  "physical_performance": null,
+  "native_performance": {
+    "unit": "field",
+    "observations": 6,
+    "cpu": "Intel Core i9-10900K; requested 4 PyTorch threads before prediction, observed 8 at receipt capture",
+    "median_predictor_seconds": 1.8361285000282805,
+    "median_host_through_artifact_write_seconds": 7.8661332999763545,
+    "observed_peak_working_set_bytes": 2408378368
+  },
+  "provenance": {
+    "implementation": "https://github.com/rsinghlab/COMPASS/tree/ad406c77f9e42dc74e9622de1e7f9104d975e40c",
+    "source_commit": "ad406c77f9e42dc74e9622de1e7f9104d975e40c",
+    "software_license": "MIT",
+    "weight_url": "https://drive.google.com/file/d/1IvxnmDGQQdRy3cSS1Ty7HusRT21ToyYS/view",
+    "checkpoint_license_metadata": "AGPL-3.0",
+    "dataset": "https://doi.org/10.5281/zenodo.6395303",
+    "dataset_license": "CC BY-NC-SA 4.0",
+    "publication": "https://arxiv.org/html/2610.04680v1"
+  },
+  "artifacts": {
+    "checkpoint": ["scratch/platform_research_20261130_v1/comet/best_yolo11x_seg.pt", "4792f1af1dfeeb038541790bfafc22fb0661c4c98765fce82774eda6b2a51dfd"],
+    "dataset": ["scratch/platform_research_20261130_v1/comet/deep_comet_annotation.zip", "c071348cdf027bf0eaf433fb57d9cddeee1dc3272401649bdb3ff52f228a09a8"],
+    "membership": ["scratch/platform_research_20261130_v1/comet/membership_v1.json", "25322db3f5bed17d8da842b0e81d56d686afbfd306dbcd7627bdd2ee492d1d22"],
+    "native_receipt": ["scratch/platform_research_20261130_v1/comet/native_v2/native_receipt.json", "9377a9ee112a5cea0d385577ca030d9003faee8a034adc943a189a3d4a7cc775"],
+    "native_resources": ["scratch/platform_research_20261130_v1/comet/native_v2_windows_resources.json", "adc2f5540f4b41203cfb6b0b170d40f70cf2bbaf91e6823c8065b0f115740e96"],
+    "tail_dna_unit_audit": ["scratch/platform_research_20261130_v1/comet/tail_dna_units_v1/unit_receipt.json", "30cd5a8b4f49e5fcd18a1f6957dadf21edf56c8ad2f43e93e5a713043f1ceb00"],
+    "onnx": ["scratch/platform_research_20261130_v1/comet/onnx_v1/compass_yolo11x_seg.onnx", "99cc0014b2a1eb15c2181a8ec6cc24bb44d1b6cd8fb6ce34d1bed6800f79c8bb"],
+    "onnx_parity_receipt": ["scratch/platform_research_20261130_v1/comet/onnx_v1/onnx_receipt.json", "ce127a3e4cac005d44b003d7bed0ddf71706da572c9f90a4ebf358ba2984bdb8"],
+    "onnx_scalar_audit": ["scratch/platform_research_20261130_v1/comet/onnx_scalar_audit_v1/onnx_receipt.json", "b238ad01d8bfc07c4a1e4e6faeb169ce2072f2278ebd41d3d22e3da2f05e4d79"]
+  }
+}
