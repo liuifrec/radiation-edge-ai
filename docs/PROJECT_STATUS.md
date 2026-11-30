@@ -8,6 +8,8 @@ independent-source validation and measured physical performance.
 
 ## Direction and evidence boundary
 
+The first methods manuscript brings the four-model hardware evidence together with routine Windows operation and public-data demonstrations. Prospective RERF protocols address independent sources and acquisition standards. [Workspace and capability matrix](RESEARCH_WORKSPACE.md) · [Development roadmap](PLATFORM_DEVELOPMENT_ROADMAP.md) · [Manuscript figures and reproducibility](../manuscript/EVIDENCE_INDEX.md)
+
 The primary scientific objective is multiple accurate models for **public NASA
 microscopy**, executing locally on the **physical KL720**. A complementary
 engineering collection retains useful released models that can run faithfully

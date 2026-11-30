@@ -1,6 +1,6 @@
 # Project Charter
 
-**Direction consolidated 2026-11-24.**
+**Research platform direction, 2026-11-30.** Four physical pipelines now anchor the ground-based methods study. The [capability matrix](RESEARCH_WORKSPACE.md) defines the workflows a researcher can run and the [manuscript evidence index](../manuscript/EVIDENCE_INDEX.md) defines the present claims.
 
 The [project status](PROJECT_STATUS.md) is the current progress entry point.
 The [evidence ledger](PROGRESS_EVIDENCE_20261124.md) distinguishes inspected
@@ -105,20 +105,16 @@ versioned profiles for new models and benchmarks.
 
 | Priority | Deliverable | Completion condition |
 | --- | --- | --- |
-| 1 | Consolidate the reported NASA R1 v2, DNAi v3 and Spotiflow `general` PoC | Recover the actual source, integrate the qualified components, provide one catalogue and replay route, and bind fresh integration checks to the frozen artifacts |
-| 2 | Qualify another NASA architecture | Carry an eligible trained candidate through its declared conversion, physical and reference-accuracy assessments; name partial-fold results explicitly |
-| 3 | Expand the pretrained-model collection | Select useful endpoints and released weights, assess native behavior on appropriate public data, then measure complete-graph deployment fidelity |
-| 4 | Advance selected assay investigations | Run a bounded experiment with a specific hypothesis and stopping decision; retain other tracks and their evidence in the backlog |
+| 1 | Routine Windows operation | Discover installed runtimes and assets, select one of the four models, run supported inputs and export measurements with receipts |
+| 2 | Expand to new measurement tasks | Screen released micronucleus and comet models first, retaining original public partitions and assay-specific references |
+| 3 | Reproducible public demonstrations | Link input acquisition, exact membership, reference annotations, operator-visible figures and measured timings |
+| 4 | First methods paper and prospective RP | Publish the ground-based software and public demonstrations. Propose independent biological qualification, acquisition standards and RERF sample studies as future funded work |
 
-An eligible MobileNetV2 fold is a reasonable next NASA deployment candidate.
-Its male-1 export remains excluded while its strict parity failure is unresolved.
-The failed ResNet18 BIE and corrective experiments remain recorded failures;
-their criteria are not relaxed by this charter.
+The selected ResNet18 neural16 model passed development regression and physical training-witness replay. Standard INT8 and MobileNetV2 failures retain their frozen decisions. The [development roadmap](PLATFORM_DEVELOPMENT_ROADMAP.md) prioritizes distinct measurement tasks and usable software.
 
 DNAi improvements, Perilipin2 compiler work, gamma-H2AX and micronucleus
 development remain useful tracks. Their completion is not a prerequisite for
-releasing the existing PoC. General GUI expansion follows the needs of the
-shared model workflow.
+submitting the first methods manuscript or applying for the prospective RP.
 
 ## Research and release outcome
 
