@@ -76,7 +76,7 @@ class Workspace:
         actions.grid(row=5, column=1, sticky="w", pady=6)
         self.input_buttons = []
         for label, action in (("Image or manifest…", self.pick_file), ("Folder…", self.pick_folder),
-                              ("Preview input", self.preview_input)):
+                              ("Select channels…", self.build_acquisition), ("Preview input", self.preview_input)):
             button = ttk.Button(actions, text=label, command=action)
             button.pack(side="left", padx=3)
             self.input_buttons.append(button)
@@ -94,6 +94,7 @@ class Workspace:
         toolbar = ttk.Frame(results)
         toolbar.pack(fill="x")
         ttk.Button(toolbar, text="Open result folder…", command=self.pick_result).pack(side="left")
+        ttk.Button(toolbar, text="Compare two runs…", command=self.compare_results).pack(side="left", padx=6)
         ttk.Button(toolbar, text="Show export files", command=self.open_files).pack(side="left", padx=6)
         self.case_box = ttk.Combobox(toolbar, textvariable=self.case, state="readonly", width=32)
         self.case_box.pack(side="right")
@@ -139,12 +140,14 @@ class Workspace:
         self.input_box.configure(state="disabled" if frozen else "normal")
         for b in self.input_buttons:
             b.configure(state="disabled" if frozen or self.busy else "normal")
+        if self.current == SPOT:
+            self.input_buttons[2].configure(state="disabled")
         self.scope.set((f"{MODELS[self.current][1]} • {MODELS[self.current][2]}. "
                         "Review exports archived measurements. An inference backend runs the registered panel.")
                        if frozen else INPUT_SCOPE[self.current])
         self.start.configure(state="normal" if values and self.inventory and not self.busy else "disabled",
                              text="Export reference results" if self.backend.get() == ARCHIVE else "Run assay")
-        batch = self.current == SPOT and not frozen and self.backend.get() in (ONNX, TORCH)
+        batch = not frozen and self.backend.get() in (ONNX, TORCH)
         self.resume.configure(state="normal" if batch and self.inventory and not self.busy else "disabled")
         if self.inventory:
             entries = self.inventory["artifacts"][self.current]
@@ -185,11 +188,72 @@ class Workspace:
         if path:
             self.source.set(path)
 
+    def build_acquisition(self):
+        from tkinter import filedialog, simpledialog
+        from .hardware.deployment_catalogue import DNAI
+        from .research_manifest import META, folder_rows, load_acquisitions
+        keys = ("image",) if self.current == DNAI else ("fitc", "dapi")
+        directories = {}
+        for name in keys:
+            selected = filedialog.askdirectory(parent=self.root, title=f"Select the {name.upper()} image folder for this sample")
+            if not selected:
+                return
+            directories[name] = Path(selected)
+        metadata = {}
+        for name in ("sample_id", "source_id"):
+            value = simpledialog.askstring("Acquisition details", name.replace("_", " ").title(), parent=self.root)
+            if not value or not value.strip():
+                return
+            metadata[name] = value.strip()
+        if self.current == DNAI:
+            value = simpledialog.askfloat("Acquisition details", "Acquired physical pixel size (µm/pixel)", parent=self.root)
+            if value is None:
+                return
+            if value != .26:
+                self.error("The registered DNAi preparation requires 0.26 µm/pixel.")
+                return
+            metadata["pixel_size_um"] = value
+        try:
+            rows = folder_rows(directories, metadata)
+            if not rows:
+                raise ValueError("No matching research images in the selected channel folders.")
+            folder = self.data / "research_manifests" / uuid4().hex
+            folder.mkdir(parents=True, exist_ok=False)
+            path = folder / "acquisitions.csv"
+            with path.open("x", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["item_id", *META, *keys])
+                writer.writeheader()
+                writer.writerows(rows)
+            load_acquisitions(path, self.current)
+            self.source.set(str(path))
+            self.status.set(f"Imported {len(rows)} acquisitions • {path}. Additional replicate and exposure metadata can be entered in the CSV.")
+        except (OSError, ValueError) as exc:
+            self.error(str(exc))
+
     def preview_input(self):
         import numpy as np
         from PIL import Image
         try:
             path = Path(self.source.get())
+            if self.current != SPOT and (path.suffix.lower() == ".csv" or path.is_dir()):
+                from .hardware.deployment_catalogue import DNAI
+                from .research_assay_batch import plane, prepare_burden
+                from .research_manifest import load_acquisitions
+                row = load_acquisitions(path, self.current)[0]
+                if self.current == DNAI:
+                    with Image.open(row["image"]) as raw:
+                        if raw.mode != "RGB" or raw.size != (1024, 1024):
+                            raise ValueError("Select a 1024 × 1024 RGB DNAi field.")
+                        self.display(raw.copy())
+                    channels = "RGB field"
+                else:
+                    tensor = prepare_burden(plane(row, "fitc"), plane(row, "dapi"))
+                    rgb = np.stack((tensor[0, 2], tensor[0, 0], tensor[0, 1]), axis=-1)
+                    self.display(Image.fromarray(np.rint(rgb * 255).astype("uint8")))
+                    channels = "FITC green • DAPI blue • normalized padded model input"
+                self.book.select(self.results_tab)
+                self.status.set(f"{row['item_id']} • sample {row['sample_id']} • source {row['source_id']} • {channels}")
+                return
             if path.suffix.lower() == ".npy":
                 frame = np.load(path, mmap_mode="r", allow_pickle=False)
             elif path.suffix.lower() in (".tif", ".tiff"):
@@ -237,7 +301,9 @@ class Workspace:
             self.error(str(exc))
             return
         if job.hardware_requested and not messagebox.askyesno("Run physical inference",
-                f"Load {self.model.get()} onto the KL720 and execute the selected inputs?", parent=self.root):
+                (f"Load {self.model.get()} onto the KL720 and execute the selected inputs? " +
+                 ("The new-input batch adapter is awaiting a live hardware trial. "
+                  "This run records research measurements." if self.mode.get() == RESEARCH else "")), parent=self.root):
             return
         self.busy = True
         self.job = job
@@ -343,6 +409,30 @@ class Workspace:
             self.error(str(exc))
             return False
 
+    def compare_results(self):
+        from tkinter import filedialog
+        if self.busy:
+            return
+        left = filedialog.askdirectory(parent=self.root, title="Choose the first completed research batch", initialdir=self.data)
+        if not left:
+            return
+        right = filedialog.askdirectory(parent=self.root, title="Choose the matching batch from the other backend", initialdir=Path(left).parent)
+        if not right:
+            return
+        out = self.data / "research_comparisons" / uuid4().hex
+        self.busy = True
+        self.selected()
+        self.refresh.configure(state="disabled")
+        self.status.set("Verifying both research batches and pairing acquisitions…")
+        def worker():
+            try:
+                from .research_compare import compare
+                compare(left, right, out, self.data)
+                self.events.put(("comparison", out))
+            except Exception as exc:
+                self.events.put(("error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
     def open_files(self):
         if self.result_dir:
             if os.name == "nt":
@@ -384,7 +474,9 @@ class Workspace:
                 for box in self.selectors:
                     box.configure(state="readonly")
                 self.selected()
-                if kind == "done":
+                if kind == "comparison":
+                    self.review(value)
+                elif kind == "done":
                     self.launcher = value
                     rec = json.loads(value.read_bytes())
                     self.result_dir = job_result_directory(self.job, value, self.data)
