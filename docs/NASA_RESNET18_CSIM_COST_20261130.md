@@ -14,6 +14,13 @@ For storage, the 2,400 input buffers alone would occupy 4.69 GiB if retained. Th
 
 ## Reproduce the two-witness probe
 
+The measured Python source has SHA256
+`b7cea54e1226705c619a87d7364bfeb59666e6311c4d051448038b9cdb03d32c`
+and is available at Git commit `d24f6c374d326ddd4d92fbb9108d254c03635e7a`.
+The distributed entrypoint additionally reserves an empty output directory
+before starting the SDK. A synthetic test checks that a second launch
+preserves outputs from either a completed or interrupted run.
+
 The external benchmark receipt `milestones/resnet18_four_model_20261130/csim_two_witness_probe/benchmark.json` SHA256 is `973a0f28d8f41bd47cc95ea62c63ab6630c28931527d5b8dfca2687a3846a963`. The command below mounts only the approved training pair, the sealed NEF and simulator references. Run it from this source checkout.
 
 ```powershell

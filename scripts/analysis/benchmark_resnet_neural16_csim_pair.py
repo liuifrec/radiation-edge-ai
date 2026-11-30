@@ -12,6 +12,14 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def claim_output(out):
+    if any(out.iterdir()):
+        raise FileExistsError(f"Use a fresh, empty benchmark directory: {out}")
+    # Exclusive creation also arbitrates two launches that both observed an empty directory.
+    with (out / "benchmark.started").open("x") as marker:
+        marker.write("Two-witness CSIM probe\n")
+
+
 def measure_resources(binary, done, measurements):
     while not done.is_set():
         count = 0
@@ -25,13 +33,14 @@ def measure_resources(binary, done, measurements):
 
 
 def main():
+    out = Path("/out")
+    claim_output(out)
     import jinja2
     from sys_flow import csim_utils, flow_constants
     from sys_flow.compiler_v2 import unpack_nefs
 
     from radiation_edge_ai.nasa_bps import kneron_verify_r1_v2_nef_vs_bie as scalar_parser
 
-    out = Path("/out")
     sim_path = Path("/sim.json")
     if digest(sim_path) != "1706ad42edcf401b055077534e6839e63597449f783a0422ab70ebce4d60d59b":
         raise ValueError("Training reference receipt changed")

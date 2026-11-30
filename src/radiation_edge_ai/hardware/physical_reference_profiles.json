@@ -1,6 +1,6 @@
 {
   "nasa-53bp1-r1-v2": {
-    "biological_accuracy": "Seven original fidelity criteria passed. Physical sample MAE was 0.7922 foci/nucleus, with NASA direction agreement on 10/11 contrasts.",
+    "biological_accuracy": "Physical sample MAE was 0.7922 foci/nucleus against the NASA reference, with direction agreement on 10/11 contrasts.",
     "independent_source_validation": "Historical frozen evaluation on three held-out biological sources, 22 bags and 11 contrasts.",
     "physical_performance": {
       "unit": "nucleus",
@@ -12,7 +12,7 @@
     }
   },
   "dnai-fiber-v3": {
-    "biological_accuracy": "Three-field comparison against FP512 records per-field fiber counts, matched instances and morphology.",
+    "biological_accuracy": "Accuracy against population-level human fiber annotations remains unqualified. The three-field study compared counts, matched instances and morphology against FP512.",
     "independent_source_validation": "Broader fiber-level biological validation remains open.",
     "physical_performance": {
       "unit": "512 x 512 window",
@@ -24,7 +24,7 @@
     }
   },
   "spotiflow/general@full_int16_transport": {
-    "biological_accuracy": "Native NASA training-source bag MAE was 11.724 foci/nucleus. Physical point F1 against native predictions was 0.988889.",
+    "biological_accuracy": "Native NASA training-source bag MAE was 11.724 foci/nucleus.",
     "independent_source_validation": "Independent NASA 53BP1 counting accuracy remains unqualified.",
     "physical_performance": {
       "unit": "engineering input",
@@ -38,7 +38,7 @@
     }
   },
   "nasa-resnet18-female@neural16": {
-    "biological_accuracy": "Known female development BIE sample MAE was 0.697980 foci/nucleus across 24 bags. All eight engineering regression criteria passed.",
+    "biological_accuracy": "Known female development BIE sample MAE was 0.697980 foci/nucleus against the NASA references across 24 bags.",
     "independent_source_validation": "New-source confirmation pending. The 48 physical witnesses are training-role nuclei.",
     "physical_performance": {
       "unit": "training nucleus",
