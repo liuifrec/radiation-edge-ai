@@ -14,6 +14,11 @@ SPOT = "spotiflow/general@full_int16_transport"
 MOBILENET = "nasa-mobilenetv2"
 RESNET16 = "nasa-resnet18-female@neural16"
 RUN_BACKENDS = {NASA: ("kl720",), DNAI: ("kl720",), SPOT: ("pytorch", "onnx", "kl720")}
+# Research workspace contracts are distinct from the legacy deployment-run command.
+RESEARCH_BACKENDS = {NASA: ("onnx",), DNAI: (),
+                     SPOT: ("onnx", "pytorch", "kl720"), RESNET16: ()}
+FROZEN_BACKENDS = {model: ("archive", "onnx", "kl720") if model == DNAI else ("archive", "kl720")
+                   for model in RESEARCH_BACKENDS}
 
 NASA_ROOT = "models/nasa_bps_53bp1/r1_v2_deployment/kneron_nef/"
 DNAI_ROOT = "models/dnai/unet_mobileone_s1/kneron/int8_512_v3_pct100/"
@@ -115,6 +120,12 @@ def catalogue():
             "scientific": "Independent biological evaluation pending",
         }
     profiles = json.loads(Path(__file__).with_name("physical_reference_profiles.json").read_bytes())
+    for file in sorted(Path(__file__).parent.glob("*_screen.json")):
+        screen = json.loads(file.read_bytes())
+        key = screen["id"]
+        if key in rows or screen["track"] != "experimental" or not isinstance(screen["artifacts"], dict):
+            raise ValueError(f"Invalid experimental candidate identity in {file.name}")
+        rows[key] = screen
     if set(profiles) != {key for key, row in rows.items() if row["track"] == "physical_reference"}:
         raise ValueError("Every physical reference needs a scoped assay and performance record")
     for key, profile in profiles.items():
@@ -147,7 +158,9 @@ def report(model=None, data_root=None, verify=False):
                 else:
                     state = "present_unverified"
             artifacts[name] = {"path": relative, "sha256": digest, "state": state}
-        result.append({**record, "id": key, "artifacts": artifacts,
+        workspace = ({"frozen_reference": list(FROZEN_BACKENDS[key]),
+                      "research_inputs": list(RESEARCH_BACKENDS[key])} if key in RESEARCH_BACKENDS else {})
+        result.append({**record, "id": key, "artifacts": artifacts, "workspace_modes": workspace,
                        "desktop_backends": list(RUN_BACKENDS.get(key, ()))})
     return {"schema": "deployment_catalogue_v1", "models": result}
 

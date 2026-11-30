@@ -183,7 +183,7 @@ def compare(args):
     write_csv(args.out / "grouped_counts.csv", list(groups[0]), groups)
 
     from PIL import Image, ImageDraw
-    board = Image.new("RGB", (400*len(first_by_source), 428), "white")
+    board = Image.new("RGB", (400*len(first_by_source), 467), "white")
     draw = ImageDraw.Draw(board)
     for index, (source, item) in enumerate(first_by_source.items()):
         path = args.native / item["overlay"]
@@ -192,7 +192,10 @@ def compare(args):
         with Image.open(path) as overlay:
             board.paste(overlay, (400*index, 30))
         draw.text((400*index+5, 6), f"{source}    {item['item_id']}", fill="black")
-        draw.text((400*index+5, 409), f"{item['target_count']} target spots / {item['crop_count']} crop spots", fill="black")
+        draw.text((400*index+5, 421), f"{item['target_count']} target spots / {item['crop_count']} crop spots", fill="black")
+    for left, color, text in ((5, "#28beff", "Target mask"), (115, "green", "Target spot"), (226, "#cc7400", "Other spot")):
+        draw.rectangle((left, 449, left+7, 456), fill=color)
+        draw.text((left+12, 445), text, fill="black")
     board.save(args.out / "representative_overlays.png")
     result = {
         "scope": "Previously examined NASA training-source patches; no per-focus truth.",

@@ -1,6 +1,6 @@
 # Two released models for new radiation-biology endpoints
 
-The four physical pipelines measure 53BP1 burden, DNA-fiber tracts and fluorescent spots. Two released candidates would add chromosome-instability and electrophoretic DNA-damage measurements. This screen verified public model and dataset metadata on November 30, 2026. Native and KL720 performance for both candidates remain unmeasured on this platform.
+The four physical pipelines measure 53BP1 burden, DNA-fiber tracts and fluorescent spots. Two released candidates would add chromosome-instability and electrophoretic DNA-damage measurements. This initial screen verified public model and dataset metadata on November 30, 2026, before the native public-data demonstrations. The cross-assay deployment catalogue records completed stages as candidate evidence becomes available.
 
 ## Micronuclei per nucleus with mnDINO
 

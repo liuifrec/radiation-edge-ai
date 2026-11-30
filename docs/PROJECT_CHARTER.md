@@ -4,8 +4,8 @@
 
 The [project status](PROJECT_STATUS.md) is the current progress entry point.
 The [evidence ledger](PROGRESS_EVIDENCE_20261124.md) distinguishes inspected
-repository content from investigator-reported Windows results. The
-[PoC integration plan](POC_INTEGRATION_PLAN.md) defines the next deliverable.
+repository content from investigator-reported Windows results at the November 24 cut-off. The
+[four-model milestone](FOUR_MODEL_KL720_MILESTONE_20261130.md) supplies the subsequent physical evidence and the [platform roadmap](PLATFORM_DEVELOPMENT_ROADMAP.md) defines the next deliverables.
 Historical protocols and their acceptance criteria retain their original scope.
 
 ## Primary objective

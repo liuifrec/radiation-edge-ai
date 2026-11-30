@@ -53,4 +53,38 @@ python scripts/research_batch_nasa_demo.py compare --native "$demo\pytorch" --on
 
 The comparison reauthenticates paired source metadata and raw heads, then measures joined-head error, paired point displacement and exact counts. The target masks identify the nucleus to score. There are no per-focus annotations in this reference. NASA's well summaries support sample-level burden comparisons. The 47 engineering crops have uneven sampling across sources and conditions. In the earlier 1,200-nucleus native training-source screen, general had bag MAE of 11.7242 foci/nucleus and recovered two of six matched radiation directions. The new-input adapter is for exploratory point measurement. [Pretrained model registry](PRETRAINED_MODEL_REGISTRY.md)
 
+If the registered local physical archive is available, the following optional command compares these cases to the original KL720 panel. It checks the original device and panel receipt hashes, per-case normalized input bytes, label-mask pixels and case identities. It uses recorded device and simulator counts offline.
+
+~~~powershell
+python scripts/research_batch_nasa_archive.py --native "$demo\pytorch" --data-root $root --out "$demo\archived-device"
+~~~
+
 The locator can be reproduced with the script's `freeze` subcommand using the original panel JSON and the training-source selection JSON. Both SHA256 identities are checked before use. The historical comparator and device evidence remain in the frozen milestone. [Four-model milestone](FOUR_MODEL_KL720_MILESTONE_20261130.md)
+
+## Measurements on November 30, 2026
+
+Both CPU backends found 733 spots across the 47 crops, including 233 in the labeled target nuclei. Every crop and target count agreed. The largest matched point displacement was 0.00000152 pixels. The four raw output channels had mean absolute error of 0.000000528 and maximum absolute error of 0.000100136. All 47 crop counts reproduced the previous upstream native predictions. Direct public acquisition verified 94 TIFF file hashes and a fresh download reproduced the registered Spotiflow checkpoint and license.
+
+For C57BLM1 at 24 hours, the 13 Fe-exposed target nuclei averaged 8.08 detected spots and the nine sham nuclei averaged 4.89. This is a descriptive comparison within one training source and an unevenly sampled engineering panel. The grouped CSV gives well-level denominators for all six conditions.
+
+| Measured on two host inference threads | PyTorch CPU | ONNX Runtime CPU |
+| --- | ---: | ---: |
+| Median neural inference, ms | 77.67 | 39.41 |
+| Median image read to count, ms | 85.48 | 95.34 |
+| Model loads for 47 images | 1 | 1 |
+| First runtime and model load, seconds | 696.12 | 367.30 |
+| Largest observed Windows process peak working set, MiB | 550.96 | 416.85 |
+
+Model loading includes runtime imports and artifact verification. The D: drive was concurrently serving other scientific environments, so these cold-start times describe this run. The per-case host time includes preprocessing, decoding and target assignment. Image and table export follow the measured interval. The Windows observer sampled the process peak working set every two seconds.
+
+All 47 normalized input tensors and target masks matched the archived physical inputs. The November 20 KL720 run reproduced its simulator counts for 47/47 crops and 47/47 target nuclei. Against today's native counts the archived device matched 32/47 crops and 44/47 nuclei. The device counts differed by at most one spot per crop or nucleus, with totals of 728 crop spots and 232 target spots.
+
+The external evidence is under `scratch/platform_research_20261130_v1/spotiflow` in the configured data root. The first case from each source is illustrated in `comparison_v2/representative_overlays.png`.
+
+| File relative to this evidence directory | SHA256 |
+| --- | --- |
+| `native/receipt.json` | `e7367aa2a2325ac29138b1d52c234dea09f822ea81ab408f2bc5a8f02b1feff4` |
+| `onnx/receipt.json` | `d18a822f7a93d1b0cae479acadac3322a9b60a3fb08528ebee5515c74e88a0b2` |
+| `comparison_v2/comparison.json` | `d9133c1d7c63d49ae8778c8278385b9e109c8b5f68b8d0316cbc6b83cc6231c6` |
+| `archived_device_comparison/receipt.json` | `c3911e62005ad3dc86b16b3fa6f4795cd29c1afb21060d13282f4ddaa6f0f97a` |
+| `windows_memory.json` | `4fab0ea33016175d4593034b90b2327086eaedd8ee1b93f86e0880c286c8712d` |

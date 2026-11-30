@@ -10,12 +10,7 @@ independent-source validation and measured physical performance.
 
 The first methods manuscript brings the four-model hardware evidence together with routine Windows operation and public-data demonstrations. Prospective RERF protocols address independent sources and acquisition standards. [Workspace and capability matrix](RESEARCH_WORKSPACE.md) · [Development roadmap](PLATFORM_DEVELOPMENT_ROADMAP.md) · [Manuscript figures and reproducibility](../manuscript/EVIDENCE_INDEX.md)
 
-The primary scientific objective is multiple accurate models for **public NASA
-microscopy**, executing locally on the **physical KL720**. A complementary
-engineering collection retains useful released models that can run faithfully
-on the device, even when they are not accurate for the NASA task. These
-capabilities support a ground-based research demonstrator and prospective RERF
-applications; they do not establish RERF assay validation or flight readiness.
+The platform supports ground-based, multi-assay radiation microscopy. Public NASA images anchor the radiation-response demonstration. A released model can enter the engineering collection on the strength of measured deployment fidelity. Suitability for an individual assay depends on its accuracy against the corresponding reference endpoint. Prospective RERF sample evaluation is a future research objective.
 
 At inspection, GitHub main `11c86f4` contained #47. The #48 implementation
 `2d043a7` had merged into the dependency branch at `d360e86`. The local
@@ -107,14 +102,10 @@ artifact backup and a restoration check remain unconfirmed here. See
 
 ## Ordered next milestones
 
-1. Ratify the [independent-source protocol](NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md)
-   and establish eligible donors, acquisition settings and blinded sample means.
-2. Retain the [clipped-output analysis](NASA_RESNET18_SATURATION_20261130.md)
-   and frozen precision failures with the original candidates.
-3. Screen releases for micronucleus frequency and comet-tail DNA against
-   annotated public evaluation sets. [Candidate evidence](PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md)
-4. Use the [measured CSIM costs](NASA_RESNET18_CSIM_COST_20261130.md) when
-   deciding whether to generate a compiled development reference.
+1. Run the [Windows workspace](RESEARCH_WORKSPACE.md) with supported inputs and retain assay-level outputs, model identities and timing.
+2. Extend endpoint coverage with released micronucleus and comet models on annotated public data. [Candidate shortlist](PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md)
+3. Assemble the [methods manuscript](../manuscript/EVIDENCE_INDEX.md) from the public demonstrations and physically measured deployments.
+4. Develop the prospective RP using the [independent-source protocol](NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md). Preserve the [clipping analysis](NASA_RESNET18_SATURATION_20261130.md), precision failures and [measured simulator costs](NASA_RESNET18_CSIM_COST_20261130.md).
 
 ## Interpretation rules
 

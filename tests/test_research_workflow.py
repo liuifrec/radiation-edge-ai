@@ -24,6 +24,7 @@ def test_offline_exports_cover_complete_physical_catalogue(tmp_path):
         assert job.hardware_requested is False
         assert "radiation_edge_ai.reference_results" in job.argv
         assert job.assay_id == model and model in job.argv
+    assert not w.choices(w.DNAI, w.RESEARCH)
 
 
 def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
@@ -119,3 +120,21 @@ def test_nasa_manifest_rejects_substituted_onnx(tmp_path):
     manifest.write_text(json.dumps({"assay_id": w.NASA, "backend": "cpu-onnx", "model": graph.name}))
     with pytest.raises(ValueError, match="model identity"):
         w.make_job(tmp_path / "checkout", inv, w.NASA, w.RESEARCH, w.ONNX, str(manifest))
+
+
+def test_nasa_research_inputs_enforce_frozen_tensor_contract(tmp_path, monkeypatch):
+    import numpy as np
+    source = tmp_path / "manifest.json"
+    graph = tmp_path / "registered.onnx"
+    graph.write_bytes(b"registered test graph")
+    monkeypatch.setattr(w, "R1_ONNX_SHA", w.sha256(graph))
+    source.write_text(json.dumps({"model": graph.name, "items": [{"input": "crop.npy"}]}))
+    arr = np.zeros((1, 3, 256, 256), dtype=np.float32)
+    np.save(tmp_path / "crop.npy", arr)
+    w.validate_burden_inputs(source)
+    for channel, invalid in [(2, 1), (0, -0.01), (1, float("nan"))]:
+        broken = arr.copy()
+        broken[0, channel, 0, 0] = invalid
+        np.save(tmp_path / "crop.npy", broken)
+        with pytest.raises(ValueError, match="normalized float32"):
+            w.validate_burden_inputs(source)

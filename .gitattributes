@@ -5,3 +5,9 @@
 # The immutable engineering policy is hashed by its original LF bytes.
 /docs/SPOTIFLOW_KL720_ENGINEERING_GATES_V1.json text eol=lf
 /docs/NASA_MOBILENET_TRAINING_PRECISION_V1.json text eol=lf
+# These public-demo programs bind their executed source bytes in external receipts.
+/src/radiation_edge_ai/research_batch*.py text eol=lf
+/src/radiation_edge_ai/dna_fiber/research_reference_cpu.py text eol=lf
+/scripts/research_batch_nasa*.py text eol=lf
+/scripts/public_dnai_demo.py text eol=lf
+/docs/public_demos/nasa_spotiflow_47.csv text eol=lf

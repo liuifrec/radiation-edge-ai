@@ -1,15 +1,18 @@
 """Model-driven workstation discovery and dispatch to the qualified assay runners."""
 from __future__ import annotations
 
-import os
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from uuid import uuid4
 
-from .desktop_runtime import Job, Settings, build_job, file_path, outside_repository, read_object, sha256
-from .hardware.deployment_catalogue import DNAI, NASA, RESNET16, SPOT, catalogue, report
+from .desktop_runtime import Job, Settings, build_job, file_path, outside_repository, read_object, run_job, sha256
+from .hardware.deployment_catalogue import (
+    DNAI, FROZEN_BACKENDS, NASA, RESEARCH_BACKENDS, RESNET16, SPOT, catalogue, report,
+)
 from .hardware.pretrained_models import model_record
 
 FROZEN = "Frozen reference"
@@ -19,14 +22,14 @@ NPU = "KL720 USB"
 TORCH = "CPU · PyTorch"
 ONNX = "CPU · ONNX"
 MODELS = {
-    NASA: ("NASA R1 v2", "53BP1 burden", "2,058 nuclei", (ONNX,)),
-    DNAI: ("DNAi v3", "DNA-fiber tracts", "3 fields · 27 windows", (ONNX, NPU)),
-    SPOT: ("Spotiflow general", "Fluorescent spots", "63 engineering crops", (ONNX, TORCH, NPU)),
-    RESNET16: ("ResNet18 INT16", "53BP1 burden", "48 training witnesses", ()),
+    NASA: ("NASA R1 v2", "53BP1 burden", "2,058 nuclei"),
+    DNAI: ("DNAi v3", "DNA-fiber tracts", "3 fields · 27 windows"),
+    SPOT: ("Spotiflow general", "Fluorescent spots", "63 engineering crops"),
+    RESNET16: ("ResNet18 INT16", "53BP1 burden", "48 training witnesses"),
 }
 INPUT_SCOPE = {
     NASA: "Prepared NASA assay JSON. FITC, DAPI and a zero channel, center-padded to 256 × 256. Report sample means.",
-    DNAI: "Prepared DNAi assay JSON. Use the registered three-channel, native-scale field and pixel-size contract.",
+    DNAI: "Choose Frozen reference for the three registered fields. The existing tile workers consume prepared reference windows.",
     SPOT: "One grayscale TIFF or NPY, 113–128 pixels on each axis. CPU also accepts a folder or CSV with an optional labelled nucleus mask.",
     RESNET16: "The guarded workflow replays the 48 frozen training witnesses.",
 }
@@ -37,8 +40,7 @@ RUNTIMES = {
     "plus": ("RADEDGE_KL720_PYTHON", ""),
 }
 
-CPU_MODELS = {NASA: "a65718a8f07d5bcd8707bae78d8f730d56047db21e575fa55ba5396adc49a07e",
-              DNAI: "bb8244208328d54d5b971b254abc1088f96691b286a607d28155fa606b158008"}
+R1_ONNX_SHA = "a65718a8f07d5bcd8707bae78d8f730d56047db21e575fa55ba5396adc49a07e"
 
 
 def spotiflow_reference_source(repo, smoke):
@@ -97,7 +99,9 @@ def discover(data_root, scan=False):
 def choices(model, mode):
     if mode not in (FROZEN, RESEARCH) or model not in MODELS:
         raise ValueError("Select a registered physical reference and input mode.")
-    return (ARCHIVE, NPU) if mode == FROZEN else MODELS[model][3]
+    labels = {"archive": ARCHIVE, "onnx": ONNX, "pytorch": TORCH, "kl720": NPU}
+    profiles = FROZEN_BACKENDS if mode == FROZEN else RESEARCH_BACKENDS
+    return tuple(labels[key] for key in profiles[model])
 
 
 def source_checkout():
@@ -105,6 +109,85 @@ def source_checkout():
     if not (base / "scripts/windows/run_resnet_neural16_kl720.ps1").is_file():
         raise ValueError("Launch from the research checkout with start_radedge_desktop.ps1 or set RADEDGE_REPO_ROOT.")
     return base
+
+
+def run_workflow(job, settings, repo, emit=print):
+    if job.action == "run-assay" and job.assay_id == NASA:
+        validate_burden_inputs(Path(job.source))
+    launcher = run_job(job, settings, repo, emit)
+    if job.action != "run-assay" or read_object(launcher)["exit_code"] != 0:
+        return launcher
+    from .assay_runtime import create_registered_assay_result_package
+
+    out = Path(job.output).resolve(strict=True)
+    summary = read_object(launcher.parent / "console.txt")
+    transaction = Path(summary["transaction_record_path"]).resolve(strict=True)
+    if (out not in transaction.parents or summary["assay_id"] != job.assay_id
+            or summary.get("verification") != "PASS"):
+        raise ValueError(f"Unexpected prepared-assay transaction. Inspect {launcher}.")
+    if job.assay_id == NASA:
+        plan = Path(summary["batch_plan_path"]).resolve(strict=True)
+        if out not in plan.parents or read_object(plan)["identity"]["model_sha256"] != R1_ONNX_SHA:
+            raise ValueError("The executed batch plan names a different R1 model.")
+    # The assay-specific packager re-verifies the transaction and its scientific dependencies.
+    package = create_registered_assay_result_package(transaction, output_dir=out / "export")
+    member = "sample_aggregates.csv" if job.assay_id == NASA else "valid_fibers.csv"
+    csv_path = out / "measurements.csv"
+    with (package.parent / member).open("rb") as source, csv_path.open("xb") as target:
+        shutil.copyfileobj(source, target)
+    record = {"schema": "prepared_assay_workspace_v1", "status": "complete", "model": job.assay_id,
+              "backend": job.backend, "input_manifest_sha256": job.source_sha256,
+              "transaction": str(transaction.relative_to(out)), "transaction_sha256": sha256(transaction),
+              "package": str(package.relative_to(out)), "package_sha256": sha256(package),
+              "outputs": {"measurements.csv": sha256(csv_path)}, "launcher": str(launcher),
+              "endpoint": summary["endpoint_semantics"], "counts": summary["counts"]}
+    with (out / "receipt.json").open("x", encoding="utf-8") as handle:
+        json.dump(record, handle, indent=2, allow_nan=False)
+    return launcher
+
+
+def validate_burden_inputs(source):
+    import numpy as np
+    manifest = read_object(source)
+    authenticate_burden_model(source, manifest)
+    items = manifest.get("items")
+    if not isinstance(items, list) or not items:
+        raise ValueError("Supply a NASA batch manifest containing prepared NCHW tensors.")
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("input"), str):
+            raise ValueError("Each NASA item needs a prepared tensor path.")
+        path = source.parent / Path(item["input"]).expanduser()
+        if path.suffix.lower() != ".npy":
+            raise ValueError(f"Expected a prepared NPY tensor: {path}")
+        array = np.load(path, mmap_mode="r", allow_pickle=False)
+        if (array.shape != (1, 3, 256, 256) or array.dtype != np.float32
+                or not np.isfinite(array).all() or array.min() < 0 or array.max() > 1
+                or np.any(array[0, 2])):
+            raise ValueError(f"{path.name}: expected normalized float32 FITC/DAPI and a zero plane on a 256 × 256 canvas.")
+
+
+def authenticate_burden_model(source, manifest):
+    value = manifest.get("model")
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("The assay manifest must identify the selected model file.")
+    path = Path(source).resolve().parent / Path(value).expanduser()
+    if sha256(path) != R1_ONNX_SHA:
+        raise ValueError("The manifest model identity differs from the selected registered pipeline.")
+
+
+def job_result_directory(job, launcher, data_root):
+    if job.output and Path(job.output).is_dir():
+        return Path(job.output)
+    if job.hardware_requested and job.assay_id in (NASA, DNAI):
+        prefix, filename = (("Results: ", "replay_receipt.json") if job.assay_id == NASA else
+                            ("Running the historical NEF on the physical KL720. Evidence: ", "hardware_receipt.json"))
+        lines = (launcher.parent / "console.txt").read_text(encoding="utf-8").splitlines()
+        for line in lines:
+            if line.startswith(prefix):
+                folder = Path(line[len(prefix):]).resolve()
+                if Path(data_root).resolve() in folder.parents and (folder / filename).is_file():
+                    return folder
+    return launcher.parent
 
 
 def make_job(repo, inventory, model, mode, backend, source="", output="", *, resume=False, cancel=None):
@@ -137,22 +220,12 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
     out = str(destination)
     physical = backend == NPU
     runtime_root = None
-    if mode == RESEARCH and model in (NASA, DNAI):
-        expected = "kl720" if physical else "cpu-onnx"
+    if mode == RESEARCH and model == NASA:
         job = build_job(settings, repo, "run-assay", source, out)
-        if (job.assay_id, job.backend) != (model, expected):
+        if (job.assay_id, job.backend) != (model, "cpu-onnx"):
             raise ValueError("Manifest assay or backend differs from the selected workflow.")
         manifest = read_object(Path(source))
-        entry = manifest.get("model")
-        value = entry.get("path") if isinstance(entry, dict) and model == DNAI else entry
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError("The assay manifest must identify the selected model file.")
-        path = Path(value).expanduser()
-        if not path.is_absolute():
-            path = (Path(source).resolve().parent if model == NASA else Path(repo)) / path
-        digest = catalogue()[DNAI]["artifacts"]["nef"][1] if physical else CPU_MODELS[model]
-        if sha256(path) != digest:
-            raise ValueError("The manifest model identity differs from the selected registered pipeline.")
+        authenticate_burden_model(source, manifest)
         return settings, job
     if mode == RESEARCH and physical:
         return settings, build_job(settings, repo, "deployment-run", source, out, model=model, selected_backend="kl720")
@@ -168,6 +241,10 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
     elif backend == ARCHIVE:
         command = [sys.executable, "-B", "-m", "radiation_edge_ai.reference_results",
                    "--model", model, "--data-root", str(root), "--out", out]
+    elif model == DNAI and backend == ONNX:
+        python = file_path(settings.scientific_python, "DNAi Python (RADEDGE_DNAI_PYTHON)")
+        command = [str(python), "-B", "-u", "-m", "radiation_edge_ai.dna_fiber.research_reference_cpu",
+                   "--data-root", str(root), "--out", out]
     else:
         scripts = Path(repo) / "scripts/windows"
         if model == SPOT:

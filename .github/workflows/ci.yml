@@ -218,12 +218,14 @@ jobs:
         run: python -m pip install -e ".[dev]" Pillow
       - name: Test desktop commands, Track A guards and byte logging
         run: python -m pytest -q tests/test_desktop_runtime.py tests/test_perilipin2_tracka.py tests/test_perilipin2_tracka_desktop.py tests/test_tracka_windows_acceptance.py tests/test_perilipin2_qc.py tests/test_tracka_mismatch_audit.py
+      - name: Exercise research workspace routes and recoverable CPU batches
+        run: python -m pytest -q tests/test_research_workflow.py tests/test_research_batch.py
       - name: Test Spotiflow launcher modes and two-head transport offline
         run: python -m pytest -q tests/test_spotiflow_windows_launcher.py tests/test_spotiflow_kl720_packing.py tests/test_spotiflow_usb_contract.py tests/test_spotiflow_physical_panel.py
       - name: Parse PowerShell entrypoints without executing hardware
         shell: powershell
         run: |
-          foreach ($entry in @('scripts/windows/start_radedge_desktop.ps1', 'scripts/windows/run_perilipin2_tracka.ps1', 'scripts/windows/run_perilipin2_tracka_qc.ps1', 'scripts/windows/run_spotiflow_kl720.ps1')) {
+          foreach ($entry in @('scripts/windows/start_radedge_desktop.ps1', 'scripts/windows/install_research_workspace.ps1', 'scripts/windows/run_perilipin2_tracka.ps1', 'scripts/windows/run_perilipin2_tracka_qc.ps1', 'scripts/windows/run_spotiflow_kl720.ps1')) {
             $tokens = $null
             $parseErrors = $null
             $path = (Resolve-Path $entry).Path

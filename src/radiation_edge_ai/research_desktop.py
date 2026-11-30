@@ -9,11 +9,11 @@ import threading
 from pathlib import Path
 from uuid import uuid4
 
-from .desktop_runtime import run_job
+from .desktop_runtime import sha256
 from .hardware.deployment_catalogue import SPOT
 from .research_workflow import (
     ARCHIVE, FROZEN, INPUT_SCOPE, MODELS, ONNX, RESEARCH, TORCH, choices,
-    discover, make_job, source_checkout,
+    discover, job_result_directory, make_job, run_workflow, source_checkout,
 )
 
 
@@ -125,6 +125,10 @@ class Workspace:
         return self.model_ids[self.model.get()]
 
     def selected(self, event=None):
+        modes = (FROZEN, RESEARCH) if choices(self.current, RESEARCH) else (FROZEN,)
+        self.selectors[1].configure(values=modes)
+        if self.mode.get() not in modes:
+            self.mode.set(FROZEN)
         frozen = self.mode.get() == FROZEN
         values = choices(self.current, self.mode.get())
         if self.backend.get() not in values:
@@ -136,7 +140,7 @@ class Workspace:
         for b in self.input_buttons:
             b.configure(state="disabled" if frozen or self.busy else "normal")
         self.scope.set((f"{MODELS[self.current][1]} • {MODELS[self.current][2]}. "
-                        "Review exports the archived measurements. KL720 USB runs the registered frozen panel.")
+                        "Review exports archived measurements. An inference backend runs the registered panel.")
                        if frozen else INPUT_SCOPE[self.current])
         self.start.configure(state="normal" if values and self.inventory and not self.busy else "disabled",
                              text="Export reference results" if self.backend.get() == ARCHIVE else "Run assay")
@@ -239,7 +243,8 @@ class Workspace:
         self.job = job
         self.cancel_path = signal if "--cancel-file" in job.argv else None
         self.cancel.configure(state="normal" if self.cancel_path else "disabled")
-        self.status.set("Running " + self.model.get())
+        self.status.set("Verifying inputs and loading " + self.model.get() if self.job.backend != ARCHIVE
+                        else "Authenticating archived measurements")
         self.progress.set(0)
         self.refresh.configure(state="disabled")
         self.selected()
@@ -248,7 +253,7 @@ class Workspace:
         self.note(subprocess_command(job.argv))
         def worker():
             try:
-                p = run_job(job, settings, self.repo, lambda s: self.events.put(("log", s)))
+                p = run_workflow(job, settings, self.repo, lambda s: self.events.put(("log", s)))
                 self.events.put(("done", p))
             except Exception as exc:
                 self.events.put(("error", str(exc)))
@@ -279,20 +284,32 @@ class Workspace:
         self.table.delete(*self.table.get_children())
         self.table.configure(columns=())
         try:
-            path = folder / "receipt.json"
+            path = next((folder / filename for filename in ("receipt.json", "hardware_receipt.json",
+                        "replay_receipt.json", "launcher_receipt.json") if (folder / filename).is_file()),
+                        folder / "receipt.json")
             receipt = json.loads(path.read_bytes()) if path.is_file() else {}
+            checksums = receipt.get("exports", receipt.get("outputs", {}))
+            self.figure_hashes = {}
             for item in receipt.get("items", []):
                 if item.get("overlay"):
                     image = (folder / item["overlay"]).resolve()
                     if folder.resolve() not in image.parents:
                         raise ValueError("Figure path escapes the result directory.")
                     self.figures[item["item_id"]] = image
+                    self.figure_hashes[item["item_id"]] = checksums.get(item["overlay"]) or item.get(
+                        "files", {}).get(Path(item["overlay"]).name)
             if self.figures:
                 self.case_box.configure(values=list(self.figures))
                 self.case.set(next(iter(self.figures)))
-                self.show_overlay()
+                if not self.show_overlay():
+                    return
             table = folder / "measurements.csv"
             if table.is_file():
+                if folder.resolve() not in table.resolve().parents:
+                    raise ValueError("Measurement table escapes the results directory.")
+                expected = checksums.get("measurements.csv")
+                if expected and sha256(table) != expected:
+                    raise ValueError("The measurement table differs from its result receipt.")
                 with table.open(encoding="utf-8-sig", newline="") as handle:
                     reader = csv.reader(handle)
                     columns = next(reader)
@@ -305,17 +322,26 @@ class Workspace:
                             break
                         self.table.insert("", "end", values=row)
             self.book.select(self.results_tab)
-            self.status.set(f"{receipt.get('status', 'Review output files')} • {folder}")
+            evidence = "recorded file hashes" if checksums else "original runner files • review provenance"
+            self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
         except (OSError, ValueError, KeyError, StopIteration) as exc:
             self.error(str(exc))
 
     def show_overlay(self):
         from PIL import Image
         try:
-            with Image.open(self.figures[self.case.get()]) as im:
+            name = self.case.get()
+            path = self.figures[name]
+            self.image.configure(image="", text="")
+            expected = self.figure_hashes.get(name)
+            if expected and sha256(path) != expected:
+                raise ValueError("The displayed figure differs from its result receipt.")
+            with Image.open(path) as im:
                 self.display(im.copy())
+            return True
         except (OSError, KeyError, ValueError) as exc:
             self.error(str(exc))
+            return False
 
     def open_files(self):
         if self.result_dir:
@@ -361,8 +387,7 @@ class Workspace:
                 if kind == "done":
                     self.launcher = value
                     rec = json.loads(value.read_bytes())
-                    folder = Path(self.job.output) if self.job.output else value.parent
-                    self.result_dir = folder if folder.is_dir() else value.parent
+                    self.result_dir = job_result_directory(self.job, value, self.data)
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
                         self.review(self.result_dir)
