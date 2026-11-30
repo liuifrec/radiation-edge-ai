@@ -1,0 +1,420 @@
+"""Windows research workspace for frozen references and supported research inputs."""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import queue
+import threading
+from pathlib import Path
+from uuid import uuid4
+
+from .desktop_runtime import sha256
+from .hardware.deployment_catalogue import SPOT
+from .research_workflow import (
+    ARCHIVE, FROZEN, INPUT_SCOPE, MODELS, ONNX, RESEARCH, TORCH, choices,
+    discover, job_result_directory, make_job, run_workflow, source_checkout,
+)
+
+
+class Workspace:
+    def __init__(self, root, data_root):
+        import tkinter as tk
+        from tkinter import ttk
+        self.root, self.data = root, Path(data_root).expanduser().resolve()
+        self.repo = source_checkout()
+        self.events = queue.Queue()
+        self.busy = False
+        self.inventory = self.result_dir = self.cancel_path = self.launcher = None
+        self.figures = {}
+        root.title("Radiation Edge AI | Research workspace")
+        root.geometry("1120x770")
+        root.minsize(850, 620)
+        self.model_ids = {value[0]: key for key, value in MODELS.items()}
+        self.model = tk.StringVar(value=MODELS[SPOT][0])
+        self.mode = tk.StringVar(value=RESEARCH)
+        self.backend = tk.StringVar()
+        self.source = tk.StringVar()
+        self.status = tk.StringVar(value="Discovering local runtimes, model files and USB devices…")
+        self.scope = tk.StringVar()
+        self.device = tk.StringVar()
+        self.progress = tk.DoubleVar()
+        self.case = tk.StringVar()
+        shell = ttk.Frame(root, padding=15)
+        shell.pack(fill="both", expand=True)
+        bar = ttk.Frame(shell)
+        bar.pack(fill="x", pady=(0, 9))
+        ttk.Label(bar, text="Radiation Edge AI", font=("Segoe UI", 18, "bold")).pack(side="left")
+        self.refresh = ttk.Button(bar, text="Refresh discovery", command=self.scan)
+        self.refresh.pack(side="right")
+        ttk.Label(bar, textvariable=self.device).pack(side="right", padx=12)
+        self.book = ttk.Notebook(shell)
+        self.book.pack(fill="both", expand=True)
+        run = ttk.Frame(self.book, padding=12)
+        results = ttk.Frame(self.book, padding=12)
+        system = ttk.Frame(self.book, padding=10)
+        self.book.add(run, text="Run assay")
+        self.book.add(results, text="Measurements")
+        self.book.add(system, text="Runtime and log")
+        self.results_tab = results
+        run.columnconfigure(1, weight=1)
+        self.selectors = []
+        for row, (label, var, values) in enumerate((
+            ("Pipeline", self.model, list(self.model_ids)), ("Inputs", self.mode, (FROZEN, RESEARCH)),
+            ("Backend", self.backend, ()))):
+            ttk.Label(run, text=label).grid(row=row, column=0, sticky="w", pady=6)
+            box = ttk.Combobox(run, textvariable=var, values=values, state="readonly")
+            box.grid(row=row, column=1, sticky="ew", padx=8)
+            box.bind("<<ComboboxSelected>>", self.selected)
+            self.selectors.append(box)
+        ttk.Label(run, textvariable=self.scope, wraplength=760, justify="left").grid(
+            row=3, column=0, columnspan=2, pady=12, sticky="w")
+        ttk.Label(run, text="Research input").grid(row=4, column=0, sticky="w")
+        self.input_box = ttk.Entry(run, textvariable=self.source)
+        self.input_box.grid(row=4, column=1, sticky="ew", padx=8)
+        actions = ttk.Frame(run)
+        actions.grid(row=5, column=1, sticky="w", pady=6)
+        self.input_buttons = []
+        for label, action in (("Image or manifest…", self.pick_file), ("Folder…", self.pick_folder),
+                              ("Preview input", self.preview_input)):
+            button = ttk.Button(actions, text=label, command=action)
+            button.pack(side="left", padx=3)
+            self.input_buttons.append(button)
+        controls = ttk.Frame(run)
+        controls.grid(row=6, column=0, columnspan=2, sticky="w", pady=15)
+        self.start = ttk.Button(controls, text="Run", command=self.submit)
+        self.resume = ttk.Button(controls, text="Resume CPU batch…", command=self.resume_batch)
+        self.cancel = ttk.Button(controls, text="Stop after current image", command=self.stop, state="disabled")
+        for b in (self.start, self.resume, self.cancel):
+            b.pack(side="left", padx=3)
+        ttk.Progressbar(run, variable=self.progress, maximum=100).grid(
+            row=7, column=0, columnspan=2, sticky="ew", pady=5)
+        self.scope_info = ttk.Label(run, wraplength=800, justify="left")
+        self.scope_info.grid(row=8, column=0, columnspan=2, sticky="w", pady=12)
+        toolbar = ttk.Frame(results)
+        toolbar.pack(fill="x")
+        ttk.Button(toolbar, text="Open result folder…", command=self.pick_result).pack(side="left")
+        ttk.Button(toolbar, text="Show export files", command=self.open_files).pack(side="left", padx=6)
+        self.case_box = ttk.Combobox(toolbar, textvariable=self.case, state="readonly", width=32)
+        self.case_box.pack(side="right")
+        self.case_box.bind("<<ComboboxSelected>>", lambda _: self.show_overlay())
+        pane = ttk.Panedwindow(results, orient="vertical")
+        pane.pack(fill="both", expand=True, pady=6)
+        grid = ttk.Frame(pane)
+        self.table = ttk.Treeview(grid, show="headings", height=6)
+        scroll_x = ttk.Scrollbar(grid, orient="horizontal", command=self.table.xview)
+        scroll_y = ttk.Scrollbar(grid, orient="vertical", command=self.table.yview)
+        self.table.configure(xscrollcommand=scroll_x.set, yscrollcommand=scroll_y.set)
+        scroll_x.pack(side="bottom", fill="x")
+        scroll_y.pack(side="right", fill="y")
+        self.table.pack(fill="both", expand=True)
+        pane.add(grid, weight=1)
+        self.image = ttk.Label(pane, anchor="center")
+        pane.add(self.image, weight=2)
+        from tkinter.scrolledtext import ScrolledText
+        self.log = ScrolledText(system, wrap="word", state="disabled")
+        self.log.pack(fill="both", expand=True)
+        ttk.Label(shell, textvariable=self.status, wraplength=1020).pack(anchor="w", pady=(8, 0))
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        self.selected()
+        self.scan()
+        root.after(100, self.poll)
+
+    @property
+    def current(self):
+        return self.model_ids[self.model.get()]
+
+    def selected(self, event=None):
+        modes = (FROZEN, RESEARCH) if choices(self.current, RESEARCH) else (FROZEN,)
+        self.selectors[1].configure(values=modes)
+        if self.mode.get() not in modes:
+            self.mode.set(FROZEN)
+        frozen = self.mode.get() == FROZEN
+        values = choices(self.current, self.mode.get())
+        if self.backend.get() not in values:
+            self.backend.set(values[0] if values else "")
+        self.selectors[2].configure(values=values)
+        if frozen:
+            self.source.set("")
+        self.input_box.configure(state="disabled" if frozen else "normal")
+        for b in self.input_buttons:
+            b.configure(state="disabled" if frozen or self.busy else "normal")
+        self.scope.set((f"{MODELS[self.current][1]} • {MODELS[self.current][2]}. "
+                        "Review exports archived measurements. An inference backend runs the registered panel.")
+                       if frozen else INPUT_SCOPE[self.current])
+        self.start.configure(state="normal" if values and self.inventory and not self.busy else "disabled",
+                             text="Export reference results" if self.backend.get() == ARCHIVE else "Run assay")
+        batch = self.current == SPOT and not frozen and self.backend.get() in (ONNX, TORCH)
+        self.resume.configure(state="normal" if batch and self.inventory and not self.busy else "disabled")
+        if self.inventory:
+            entries = self.inventory["artifacts"][self.current]
+            missing = [name for name, a in entries.items() if a["state"] == "missing"]
+            self.scope_info.configure(text="Missing registered artifacts: " + ", ".join(missing) if missing
+                                      else f"Located {len(entries)} registered artifacts. The runner checks the required identities.")
+
+    def note(self, line):
+        self.log.configure(state="normal")
+        self.log.insert("end", line.rstrip() + "\n")
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    def scan(self):
+        if self.busy:
+            return
+        self.refresh.configure(state="disabled")
+        self.inventory = None
+        self.selected()
+        self.device.set("Checking KL720…")
+        def worker():
+            try:
+                self.events.put(("inventory", discover(self.data, scan=True)))
+            except Exception as exc:
+                self.events.put(("scan_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def pick_file(self):
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(parent=self.root, filetypes=[
+            ("Research images and manifests", "*.npy *.tif *.tiff *.csv *.json"), ("All files", "*")])
+        if path:
+            self.source.set(path)
+
+    def pick_folder(self):
+        from tkinter import filedialog
+        path = filedialog.askdirectory(parent=self.root)
+        if path:
+            self.source.set(path)
+
+    def preview_input(self):
+        import numpy as np
+        from PIL import Image
+        try:
+            path = Path(self.source.get())
+            if path.suffix.lower() == ".npy":
+                frame = np.load(path, mmap_mode="r", allow_pickle=False)
+            elif path.suffix.lower() in (".tif", ".tiff"):
+                with Image.open(path) as image:
+                    frame = np.array(image)
+            else:
+                raise ValueError("Select one grayscale TIFF or NPY to preview.")
+            if frame.ndim != 2 or not np.isfinite(frame).all() or not frame.size:
+                raise ValueError("Preview requires a finite two-dimensional image.")
+            frame = frame.astype("float64")
+            lo, hi = np.percentile(frame, [1, 99.8])
+            mapped = np.clip((frame - lo) / max(hi - lo, 1e-10), 0, 1)
+            self.display(Image.fromarray((255 * mapped).astype("uint8")))
+            self.book.select(self.results_tab)
+            self.status.set(f"Input preview • {path.name} • {frame.shape[1]} × {frame.shape[0]} • display percentiles 1–99.8")
+        except Exception as exc:
+            self.error(str(exc))
+
+    def display(self, image):
+        from PIL import ImageTk
+        image.thumbnail((900, 365))
+        self.photo = ImageTk.PhotoImage(image)
+        self.image.configure(image=self.photo, text="")
+
+    def error(self, message):
+        from tkinter import messagebox
+        self.status.set(message)
+        messagebox.showerror("Research workspace", message, parent=self.root)
+
+    def resume_batch(self):
+        from tkinter import filedialog
+        path = filedialog.askdirectory(title="Select the original interrupted batch directory", parent=self.root)
+        if path:
+            self.submit(path)
+
+    def submit(self, resume_dir=None):
+        from tkinter import messagebox
+        if self.busy:
+            return
+        signal = self.data / "research_runs" / (".cancel_" + uuid4().hex)
+        try:
+            settings, job = make_job(self.repo, self.inventory, self.current, self.mode.get(), self.backend.get(),
+                                     self.source.get(), resume_dir or "", resume=bool(resume_dir), cancel=signal)
+        except (ValueError, OSError) as exc:
+            self.error(str(exc))
+            return
+        if job.hardware_requested and not messagebox.askyesno("Run physical inference",
+                f"Load {self.model.get()} onto the KL720 and execute the selected inputs?", parent=self.root):
+            return
+        self.busy = True
+        self.job = job
+        self.cancel_path = signal if "--cancel-file" in job.argv else None
+        self.cancel.configure(state="normal" if self.cancel_path else "disabled")
+        self.status.set("Verifying inputs and loading " + self.model.get() if self.job.backend != ARCHIVE
+                        else "Authenticating archived measurements")
+        self.progress.set(0)
+        self.refresh.configure(state="disabled")
+        self.selected()
+        for box in self.selectors:
+            box.configure(state="disabled")
+        self.note(subprocess_command(job.argv))
+        def worker():
+            try:
+                p = run_workflow(job, settings, self.repo, lambda s: self.events.put(("log", s)))
+                self.events.put(("done", p))
+            except Exception as exc:
+                self.events.put(("error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def stop(self):
+        if self.cancel_path:
+            try:
+                self.cancel_path.parent.mkdir(parents=True, exist_ok=True)
+                self.cancel_path.touch(exist_ok=False)
+                self.cancel.configure(state="disabled")
+                self.status.set("Stopping after this image. Completed measurements will be available for resume.")
+            except OSError as exc:
+                self.error(str(exc))
+
+    def pick_result(self):
+        from tkinter import filedialog
+        path = filedialog.askdirectory(parent=self.root, title="Select a completed or interrupted results directory")
+        if path:
+            self.review(Path(path))
+
+    def review(self, folder):
+        self.result_dir = folder
+        self.figures = {}
+        self.case.set("")
+        self.case_box.configure(values=())
+        self.image.configure(image="", text="")
+        self.table.delete(*self.table.get_children())
+        self.table.configure(columns=())
+        try:
+            path = next((folder / filename for filename in ("receipt.json", "hardware_receipt.json",
+                        "replay_receipt.json", "launcher_receipt.json") if (folder / filename).is_file()),
+                        folder / "receipt.json")
+            receipt = json.loads(path.read_bytes()) if path.is_file() else {}
+            checksums = receipt.get("exports", receipt.get("outputs", {}))
+            self.figure_hashes = {}
+            for item in receipt.get("items", []):
+                if item.get("overlay"):
+                    image = (folder / item["overlay"]).resolve()
+                    if folder.resolve() not in image.parents:
+                        raise ValueError("Figure path escapes the result directory.")
+                    self.figures[item["item_id"]] = image
+                    self.figure_hashes[item["item_id"]] = checksums.get(item["overlay"]) or item.get(
+                        "files", {}).get(Path(item["overlay"]).name)
+            if self.figures:
+                self.case_box.configure(values=list(self.figures))
+                self.case.set(next(iter(self.figures)))
+                if not self.show_overlay():
+                    return
+            table = folder / "measurements.csv"
+            if table.is_file():
+                if folder.resolve() not in table.resolve().parents:
+                    raise ValueError("Measurement table escapes the results directory.")
+                expected = checksums.get("measurements.csv")
+                if expected and sha256(table) != expected:
+                    raise ValueError("The measurement table differs from its result receipt.")
+                with table.open(encoding="utf-8-sig", newline="") as handle:
+                    reader = csv.reader(handle)
+                    columns = next(reader)
+                    self.table.configure(columns=columns)
+                    for c in columns:
+                        self.table.heading(c, text=c)
+                        self.table.column(c, width=max(105, min(230, len(c) * 8)), stretch=False)
+                    for i, row in enumerate(reader):
+                        if i >= 500:
+                            break
+                        self.table.insert("", "end", values=row)
+            self.book.select(self.results_tab)
+            evidence = "recorded file hashes" if checksums else "original runner files • review provenance"
+            self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
+        except (OSError, ValueError, KeyError, StopIteration) as exc:
+            self.error(str(exc))
+
+    def show_overlay(self):
+        from PIL import Image
+        try:
+            name = self.case.get()
+            path = self.figures[name]
+            self.image.configure(image="", text="")
+            expected = self.figure_hashes.get(name)
+            if expected and sha256(path) != expected:
+                raise ValueError("The displayed figure differs from its result receipt.")
+            with Image.open(path) as im:
+                self.display(im.copy())
+            return True
+        except (OSError, KeyError, ValueError) as exc:
+            self.error(str(exc))
+            return False
+
+    def open_files(self):
+        if self.result_dir:
+            if os.name == "nt":
+                os.startfile(str(self.result_dir))
+            else:
+                self.status.set(str(self.result_dir))
+
+    def poll(self):
+        while True:
+            try:
+                kind, value = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "inventory":
+                self.inventory = value
+                self.device.set("KL720 • " + value["device"]["state"])
+                self.note(json.dumps({k: value[k] for k in ("data_root", "runtimes", "device")}, indent=2))
+                self.refresh.configure(state="normal")
+                self.status.set("Ready • " + str(self.data))
+                self.selected()
+            elif kind == "scan_error":
+                self.refresh.configure(state="normal")
+                self.device.set("Discovery failed")
+                self.note(value)
+                self.status.set(value)
+            elif kind == "log":
+                self.note(value)
+                try:
+                    msg = json.loads(value)
+                    if isinstance(msg, dict) and msg.get("event") == "progress":
+                        self.progress.set(100 * msg["completed"] / msg["total"])
+                        self.status.set(f"{msg['completed']} / {msg['total']} • {msg.get('item_id', '')}")
+                except (ValueError, KeyError, ZeroDivisionError):
+                    pass
+            else:
+                self.busy = False
+                self.cancel.configure(state="disabled")
+                self.refresh.configure(state="normal")
+                for box in self.selectors:
+                    box.configure(state="readonly")
+                self.selected()
+                if kind == "done":
+                    self.launcher = value
+                    rec = json.loads(value.read_bytes())
+                    self.result_dir = job_result_directory(self.job, value, self.data)
+                    if rec["exit_code"] == 0:
+                        self.progress.set(100)
+                        self.review(self.result_dir)
+                    elif rec["exit_code"] == 130:
+                        self.review(self.result_dir)
+                        self.status.set("Batch stopped. Select the same inputs and Resume CPU batch.")
+                    else:
+                        self.status.set("Run failed. See Runtime and log • " + str(value))
+                else:
+                    self.error(value)
+        self.root.after(100, self.poll)
+
+    def close(self):
+        if self.busy:
+            self.status.set("A job is active. Stop the CPU batch or wait for the guarded runner to finish.")
+        else:
+            self.root.destroy()
+
+
+def subprocess_command(argv):
+    from subprocess import list2cmdline
+    return list2cmdline(list(argv))
+
+
+def launch(data_root):
+    import tkinter as tk
+    root = tk.Tk()
+    Workspace(root, data_root)
+    root.mainloop()
+    return 0
