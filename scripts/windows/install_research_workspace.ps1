@@ -3,7 +3,8 @@
 param(
     [string]$Python = 'python',
     [string]$DataRoot = $(if ($env:RADEDGE_DATA_ROOT) { $env:RADEDGE_DATA_ROOT } else { 'D:\radiation-edge-ai-data' }),
-    [switch]$WithSpotiflow
+    [switch]$WithSpotiflow,
+    [string]$Wheelhouse
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -25,14 +26,20 @@ if (Test-Path -LiteralPath $dest) {
     if ($LASTEXITCODE) { throw 'Failed to create the workspace environment.' }
     [IO.File]::WriteAllText($marker, "Radiation Edge AI research workspace")
 }
-& $hostPython -m pip install ($repo + '[analysis]')
+$pipSource = @()
+if ($Wheelhouse) {
+    $localWheels = (Resolve-Path -LiteralPath $Wheelhouse).Path
+    if (-not (Test-Path -LiteralPath $localWheels -PathType Container)) { throw 'Supply a local wheelhouse directory.' }
+    $pipSource = @('--no-index', '--find-links', $localWheels)
+}
+& $hostPython -m pip install @pipSource ($repo + '[analysis]')
 if ($LASTEXITCODE) { throw 'Installation failed. Re-run this command after resolving the pip error.' }
 & $hostPython -m pip check
 if ($LASTEXITCODE) { throw 'The desktop environment has a dependency conflict.' }
 & $hostPython -c "import tkinter, numpy, PIL, radiation_edge_ai.research_desktop"
 if ($LASTEXITCODE) { throw 'The installed desktop or a required dependency could not be imported.' }
 if ($WithSpotiflow) {
-    & $hostPython -m pip install ($repo + '[spotiflow]')
+    & $hostPython -m pip install @pipSource ($repo + '[spotiflow]')
     if ($LASTEXITCODE) { throw 'Spotiflow dependency installation failed. Check the Python version and wheel availability.' }
     & $hostPython -c "import onnxruntime, spotiflow, torch; from spotiflow.model import Spotiflow"
     if ($LASTEXITCODE) { throw 'Spotiflow or an inference dependency could not be imported.' }
