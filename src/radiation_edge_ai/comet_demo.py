@@ -127,20 +127,27 @@ def audit_units(native, output):
     )
 
 
-def select_fields(images, difficulty, per_stratum=3):
-    """Sample by a stable hash of the filename within the authors' test split."""
+PANELS = {
+    "original": ("TEST_DATA", 3, 0, "compass-deepcomet-test-six-v1"),
+    "engineering-v2": ("TRAIN_DATA", 4, 0, "compass-deepcomet-training-eight-v2"),
+    "public-test-v2": ("TEST_DATA", 8, 3, "compass-deepcomet-test-sixteen-v2"),
+}
+
+
+def select_fields(images, difficulty, per_stratum=3, *, split="TEST_DATA", skip=0):
+    """Sample by a stable hash of the filename inside a fixed author split and stratum."""
     groups = {"normal": [], "hard": []}
     for member in images:
         name = PurePosixPath(member)
-        if "TEST_DATA" in name.parts and name.suffix.lower() == ".jpg":
+        if split in name.parts and name.suffix.lower() == ".jpg":
             groups[difficulty[name.stem]].append(member)
-    if any(len(items) < per_stratum for items in groups.values()):
-        raise ValueError("The test split lacks the prescribed number of fields per stratum")
+    if any(len(items) < skip + per_stratum for items in groups.values()):
+        raise ValueError("The split lacks the prescribed number of fields per stratum")
     return [
         (key, name)
         for key, items in groups.items()
         for name in sorted(items, key=lambda p: digest(PurePosixPath(p).name.encode()))[
-            :per_stratum
+            skip : skip + per_stratum
         ]
     ]
 
@@ -202,7 +209,8 @@ def canonical(obj):
     return json.dumps(obj, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
 
 
-def panel(archive):
+def panel(archive, cohort="original"):
+    split, count, skip, schema = PANELS[cohort]
     if file_hash(archive) != ARCHIVE_SHA or file_hash(archive, "md5") != ARCHIVE_MD5:
         raise ValueError("DeepComet archive identity mismatch")
     with zipfile.ZipFile(archive) as z:
@@ -222,7 +230,7 @@ def panel(archive):
                 }
             )
         members = []
-        for group, name in select_fields(z.namelist(), strata):
+        for group, name in select_fields(z.namelist(), strata, count, split=split, skip=skip):
             labels = regions[Path(name).stem]
             members.append(
                 {
@@ -233,8 +241,8 @@ def panel(archive):
                     "n_annotations": len(labels),
                 }
             )
-        return {
-            "schema": "compass-deepcomet-test-six-v1",
+        manifest = {
+            "schema": schema,
             "accession": "10.5281/zenodo.6395303",
             "archive_sha256": ARCHIVE_SHA,
             "via_csv_sha256": digest(annotations),
@@ -251,7 +259,16 @@ def panel(archive):
                 "outputs": ["decoded head", "mask prototypes"],
                 "inputs": "all six actual preprocessed FP32 tensors",
             },
-        }, regions
+        }
+        if cohort != "original":
+            del manifest["onnx_gate"]
+            manifest["protocol_sha256_lf"] = (
+                "f07a832352aece404f368735983332281d44d6415cff4b5ff1643a4184dbfd3e"
+            )
+            manifest["split"] = split
+            manifest["skip_per_stratum"] = skip
+            manifest["per_stratum"] = count
+        return manifest, regions
 
 
 def verify_source(source, weights):
@@ -312,14 +329,14 @@ def acquire(assets):
             raise ValueError(f"Existing identity mismatch for {name}")
 
 
-def run_demo(assets, frozen, source, output):
+def run_demo(assets, frozen, source, output, cohort="original"):
     from importlib.metadata import version
 
     import psutil
 
     weights = assets / "best_yolo11x_seg.pt"
     archive = assets / "deep_comet_annotation.zip"
-    manifest, regions = panel(archive)
+    manifest, regions = panel(archive, cohort)
     if json.loads(frozen.read_text("utf-8")) != manifest:
         raise ValueError("Frozen evaluation manifest differs from the authenticated archive")
     verify_source(source, weights)
@@ -426,7 +443,9 @@ def run_demo(assets, frozen, source, output):
     ref, det, matched = (totals[k] for k in ("references", "detections", "matched"))
     dna = [r["tail_dna_percent"] for r in measurements if r["tail_dna_percent"] is not None]
     receipt = {
-        "schema": "native-compass-deepcomet-v1",
+        "schema": "native-compass-deepcomet-v1"
+        if cohort == "original"
+        else "native-compass-deepcomet-test-sixteen-v2",
         "backend": "PyTorch CPU",
         "weight_sha256": WEIGHT_SHA,
         "source_commit": SOURCE,
@@ -472,6 +491,8 @@ def main():
         cmd = actions.add_parser(name)
         cmd.add_argument("assets", type=Path)
         cmd.add_argument("manifest", type=Path)
+        choices = tuple(PANELS) if name == "freeze" else ("original", "public-test-v2")
+        cmd.add_argument("--cohort", choices=choices, default="original")
         if name == "native":
             cmd.add_argument("source", type=Path)
             cmd.add_argument("output", type=Path)
@@ -481,13 +502,13 @@ def main():
     elif args.action == "audit-units":
         audit_units(args.native, args.output)
     elif args.action == "freeze":
-        manifest, _ = panel(args.assets / "deep_comet_annotation.zip")
+        manifest, _ = panel(args.assets / "deep_comet_annotation.zip", args.cohort)
         write_json(args.manifest, manifest)
     else:
         if args.output.exists():
             raise FileExistsError(args.output)
         try:
-            run_demo(args.assets, args.manifest, args.source.resolve(), args.output)
+            run_demo(args.assets, args.manifest, args.source.resolve(), args.output, args.cohort)
         except Exception as error:
             if args.output.is_dir():
                 write_json(
