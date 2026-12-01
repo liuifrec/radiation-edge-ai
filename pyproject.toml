@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "radiation-edge-ai"
-version = "0.1.0.dev0"
-description = "Biologically faithful INT8 edge AI for quantitative radiation microscopy"
+version = "0.1.0rc1"
+description = "Local CPU and KL720 inference for quantitative radiation microscopy"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "BSD-3-Clause"}

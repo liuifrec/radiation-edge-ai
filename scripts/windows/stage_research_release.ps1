@@ -18,7 +18,12 @@ if (Test-Path -LiteralPath $destination) { throw 'This release already exists. I
 $staging = Join-Path $resolved ('.staging-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($staging) | Out-Null
 $archive = Join-Path $staging 'source.zip'
-& git -C $repo -c "safe.directory=$($repo.Replace('\','/'))" archive --format=zip "--output=$archive" $Commit -- src scripts docs pyproject.toml README.md LICENSE
+$releaseFiles = @('src', 'scripts', 'docs', 'pyproject.toml', 'README.md', 'LICENSE')
+# Earlier releases predate the citation and public manuscript evidence index.
+$extraFiles = & git -C $repo -c "safe.directory=$($repo.Replace('\','/'))" ls-tree -r --name-only $Commit -- CITATION.cff manuscript/EVIDENCE_INDEX.md manuscript/OUTLINE.md
+if ($LASTEXITCODE) { throw 'Could not inspect release metadata.' }
+$releaseFiles += @($extraFiles | Where-Object { $_ })
+& git -C $repo -c "safe.directory=$($repo.Replace('\','/'))" archive --format=zip "--output=$archive" $Commit -- @releaseFiles
 if ($LASTEXITCODE) { throw "Local source archive failed. Inspect $staging" }
 Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $staging 'source')
 $launcher = 'source\scripts\windows\start_radedge_desktop.ps1'

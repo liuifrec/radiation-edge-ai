@@ -8,7 +8,22 @@ A ground-based multi-model edge AI platform for quantitative radiation microscop
 
 Researchers can run local measurements with explicit assay and backend identities, inspect scientific outputs and trace each result to its inputs and model. The paper can report current public-data accuracy and measured deployment fidelity within each named population. A prospective RP can build on these results before a source-independent study is complete.
 
-## Main figures
+## December 1 methods evidence map
+
+| Figure | Evidence and membership | Scope |
+| --- | --- | --- |
+| 1. Research workspace | Recorded application and measurements views from the public NASA Spotiflow demonstration. The original panel includes 47 labelled target-nucleus crops. [Input manifest and commands](../docs/SPOTIFLOW_RESEARCH_BATCH.md) | Illustrates the operator workflow, image overlay and measurement export |
+| 2. ResNet18 precision | Original FP32, standard INT8 BIE and full-neural INT16 BIE on 2,400 known development nuclei, 24 sample means and 12 paired contrasts. Rebuild the paired tables with the command below. [Regression results](../docs/NASA_RESNET18_NEURAL16_DEVELOPMENT_RESULTS.md) | Mean and maximum absolute sample-mean shifts failed at standard INT8. Full-neural INT16 passed all eight frozen engineering limits |
+| 3. Physical qualification | R1 scores for 2,058 nuclei, 27 DNAi window logits, 63 Spotiflow crops and two runs on the same 48 ResNet training witnesses. [Timing, membership and signed-output evidence](../docs/FOUR_MODEL_KL720_MILESTONE_20261130.md) | The archived timing boundary is USB send through receive. Each endpoint has its own fidelity test |
+| 4. Recoverable ground mission | Eleven delivered acquisitions and one scheduled miss, with interrupted and uninterrupted CPU trials. [Schedule, packet measurements and reproduction commands](../docs/PUBLIC_GROUND_MISSION.md) | Ground-irradiated public inputs, actual offline inference and packet bytes. Arrival times and link budget were simulated |
+
+The November 30 private author edition contained six figures covering the workflow schematic, workspace, assay examples, precision, hardware and ground mission. The December 1 map identifies the evidence used in the revision. Candidate model diagnostics are retained in the [candidate records](../docs/PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md).
+
+The December 1 paired application measurements cover R1 and ResNet18 on the same eight training acquisitions. Six paired trials retain process-to-result times, initialization, preparation, CPU forward or USB exchange, and case export. The integrated Spotiflow attempt supplies a stopped descriptor gate and no paired measurements. [Measured workflow and receipt index](../docs/RESEARCH_ACQUISITION_RESULTS_20261201.md)
+
+## November 30 planning outline
+
+The following four-figure plan predates the six-figure November 30 edition.
 
 | Figure | Research question and panels | Executable source and evidence | Interpretation |
 | --- | --- | --- | --- |

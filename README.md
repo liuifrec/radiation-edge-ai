@@ -19,15 +19,19 @@ locally without CUDA or cloud inference.
 | [Manuscript evidence index](manuscript/EVIDENCE_INDEX.md) | Figure recipes, scoped benchmark evidence, supplemental materials and prospective RP aims |
 | [Current project status](docs/PROJECT_STATUS.md) | Authoritative model/workstream status and immediate priorities |
 | [Progress evidence through 2026-11-24](docs/PROGRESS_EVIDENCE_20261124.md) | Reported measurements, source identities, failed candidates and evidence limits |
-| [PoC integration plan](docs/POC_INTEGRATION_PLAN.md) | Bring the existing Windows implementation into a reproducible shared release |
+| [Release candidate notes](docs/RELEASE_CANDIDATE.md) | Package identity, supported workflows, installation checks and external assets |
 | [Project charter](docs/PROJECT_CHARTER.md) | NASA priority, reusable model collection and prospective research scope |
 | [NASA local NPU quickstart](docs/NASA_LOCAL_NPU_QUICKSTART.md) | Commands implemented here for baseline replay, screening and training/export |
 | [DNA-fiber v3 KL720 replay](docs/DNAI_V3_KL720_REPLAY.md) | Verify the archived three-field baseline offline or explicitly run its 27-window physical batch |
 | [Model and backend selection](docs/PLATFORM_DEPLOYMENT_SELECTION.md) | Browse the cross-assay catalogue and select an existing reference runner from the desktop |
 
+## Research acquisitions, December 1, 2026
+
+R1 v2 and ResNet18 each reproduced their deployed references on eight paired training acquisitions. On this Windows host the original FP32 CPU workflow finished faster in all six paired batch trials. The integrated Spotiflow adapter stopped at a descriptor identity check before inference. [Matched endpoints, timings and receipts](docs/RESEARCH_ACQUISITION_RESULTS_20261201.md)
+
 ## Physical milestone, November 30, 2026
 
-Four distinct pipelines have run on the physical KL720. The November 30
+Four distinct pipelines covering three measurement tasks have run on the physical KL720. The November 30
 milestone adds the frozen female-fold ResNet18 full-neural INT16 deployment
 to the November 20 collection. The new hardware study reused 48 training
 witnesses. Biological accuracy is assessed separately for each assay.
@@ -88,10 +92,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\screen_nas
 
 The shared training/export entry point is `radedge-nasa`. The lightweight
 application entry point is `radedge`; use `--help` to inspect available commands.
-The generic NASA application batch path is currently CPU-only; historical
-physical replay uses the dedicated runner above. The catalogue identifies each
-reference launcher and its physical scope. ResNet18 uses the [guarded
-Windows replay](docs/NASA_RESNET18_NEURAL16_WINDOWS.md).
+Prepared NASA transactions support CPU ONNX. For paired FITC/DAPI research
+acquisitions, R1 and ResNet18 each have an FP32 CPU runner and a resident
+KL720 adapter tested on the same eight training crops. The
+dedicated replay commands retain their original inputs and device contracts.
+[Acquisition instructions](docs/RESEARCH_ACQUISITIONS.md) · [ResNet18 frozen replay](docs/NASA_RESNET18_NEURAL16_WINDOWS.md)
 
 ## Accuracy and interpretation
 
@@ -152,18 +157,16 @@ higher-precision fixed-point settings and retains some eight-bit operations.
 Neither CPU preprocessing nor a higher-precision setting implies neural CPU
 fallback or floating-point execution on the NPU.
 
-The source separates assay adapters, model training, hardware workers and
-result verification. Large datasets, model binaries and Kneron build artifacts
-remain outside Git. The [integration plan](docs/POC_INTEGRATION_PLAN.md) covers
-artifact recovery, the missing shared runtime capabilities and a reproducible
-release. A verified Git bundle preserves Git history; artifact hashes alone
-do not back up the corresponding weights, BIEs or NEFs.
+The ordinary Python wheel installs the application modules and command-line
+entry points. The source distribution staged from Git also provides the
+Windows launchers and pinned demonstration manifests. Research inference
+uses the registered models, and physical replay additionally uses the
+qualified PLUS environment and historical receipts. [Installation and artifact access](docs/RELEASE_CANDIDATE.md)
 
-At the inspected base `561fed0`, [GitHub CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/44691562702)
-passed all five jobs. An additional 2026-11-24 Linux source audit passed 350
-tests with 25 Windows-only skips. These checks concern that code revision;
-they do not rerun the Windows PoC or establish biological accuracy. Later
-Windows test counts remain attributed reports in the evidence ledger.
+All six main CI jobs passed on `418c656`, which integrated PRs #53–58.
+The matrix covers offline Python 3.9/3.11, NASA training and ONNX contracts
+on both versions, and two Windows jobs for launcher and desktop routing.
+The physical measurements are documented separately. [Main CI results](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823) · [Four-model milestone](docs/FOUR_MODEL_KL720_MILESTONE_20261130.md)
 
 ## Research direction
 

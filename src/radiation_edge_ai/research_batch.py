@@ -167,11 +167,15 @@ def _infer(item, runtime, folder):
     _table(folder / "points.csv", POINT, details)
     np.save(folder / "heads.npy", heads, allow_pickle=False)
     _overlay(folder / "overlay.png", image, mask, item["target_label"], points, assigned)
+    tensor_sha256 = hashlib.sha256(tensor.tobytes()).hexdigest()
+    files = {f: sha256_file(folder/f) for f in ("heads.npy", "points.csv", "overlay.png")}
+    exported = perf_counter()
     return {
         **item, "crop_count": len(points), "target_count": sum(assigned) if mask is not None else None,
         "height": image.shape[0], "width": image.shape[1], "backend_ms": (inferred-ready)*1000,
-        "input_to_count_ms": (done-start)*1000, "tensor_bytes_sha256": hashlib.sha256(tensor.tobytes()).hexdigest(),
-        "files": {f: sha256_file(folder/f) for f in ("heads.npy", "points.csv", "overlay.png")},
+        "preprocessing_ms": (ready-start)*1000, "postprocessing_ms": (exported-inferred)*1000,
+        "input_to_count_ms": (done-start)*1000, "tensor_bytes_sha256": tensor_sha256,
+        "files": files,
     }
 
 
@@ -185,7 +189,7 @@ def _read_case(folder, item):
 
 
 def _exports(out, items):
-    _table(out / "measurements.csv", MEASURE, items)
+    _table(out / "measurements.csv", [*MEASURE, "preprocessing_ms", "postprocessing_ms"], items)
 
     def points():
         for item in items:

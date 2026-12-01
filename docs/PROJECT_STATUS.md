@@ -1,10 +1,12 @@
 # Project status
 
-**Updated November 30, 2026 (Japan time).** Two physical ResNet18 panels produced
+**Updated December 1, 2026 (Japan time).** Two physical ResNet18 panels produced
 96 exact signed outputs, with all 48 response packets identical across runs.
 The four-pipeline catalogue records engineering qualification, assay accuracy,
 independent-source validation and measured physical performance.
 [Milestone and replay evidence](FOUR_MODEL_KL720_MILESTONE_20261130.md)
+
+The December 1 research-input campaign passed the R1 and ResNet18 qualification panels. Spotiflow uploaded once and stopped before inference. Across the two passing routes, six paired trials favored the FP32 CPU for complete batch time on this host. [Matched acquisition report](RESEARCH_ACQUISITION_RESULTS_20261201.md)
 
 ## Direction and evidence boundary
 
@@ -12,7 +14,13 @@ The first methods manuscript brings the four-model hardware evidence together wi
 
 The platform supports ground-based, multi-assay radiation microscopy. Public NASA images anchor the radiation-response demonstration. A released model can enter the engineering collection on the strength of measured deployment fidelity. Suitability for an individual assay depends on its accuracy against the corresponding reference endpoint. Prospective RERF sample evaluation is a future research objective.
 
-At inspection, GitHub main `11c86f4` contained #47. The #48 implementation
+PRs #53–58 merged into main at or before `418c656`. Its tracked tree
+matches the locally verified integrated source `e51981e`. The release
+candidate brings together the research workspace, supported image inputs,
+paired comparisons and recoverable CPU ground-mission workflow.
+[Candidate scope](RELEASE_CANDIDATE.md) · [Acquisition evidence](RESEARCH_ACQUISITION_RESULTS_V2.json)
+
+At the historical November 30 inspection, GitHub main `11c86f4` contained #47. The #48 implementation
 `2d043a7` had merged into the dependency branch at `d360e86`. The local
 integration merged those histories with an identical tree to the qualified
 #48 implementation before adding this milestone. The November 20 source and
@@ -79,10 +87,11 @@ The list below tracks integration gaps recorded at the PR #35 base. The recovere
   contracts. A selectable architecture or desktop assay does not qualify a
   checkpoint for the pretrained collection.
 
-The [integration plan](POC_INTEGRATION_PLAN.md) describes how to bring in the
-actual local source and evidence without reconstructing it from console text.
+The historical [integration plan](POC_INTEGRATION_PLAN.md) records the source recovery sequence. For current backend support, use the [workspace capability matrix](RESEARCH_WORKSPACE.md#capability-matrix).
 
 ## Software and freeze status
+
+All six main CI jobs passed on `418c656`. Device evidence comes from the identified physical runs above. [Main CI results](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823)
 
 At the November 24 base, [GitHub CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/45304236354)
 passed all six jobs, including native Windows NASA and desktop checks. During

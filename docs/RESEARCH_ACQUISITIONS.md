@@ -11,6 +11,8 @@ Open **Research inputs**, select a model and choose a backend. **Select channels
 
 The acquisition USB adapters have device-free tests. New physical batch execution requires separate operator approval. Frozen replay and archived result review remain independently selectable. ResNet CPU results report its FP32 counterpart. Per-nucleus values from either burden model measure latent burden. Aggregate by sample for biological interpretation. DNAi exports tract classes, valid fiber counts and calibrated morphology. Spotiflow exports detected points, crop counts and target counts when a labelled nucleus mask is supplied.
 
+The December 1 qualification and timing trials used the same eight paired NASA training crops for R1 and ResNet18. Both passed. The integrated Spotiflow route stopped before its first inference, and the corrected descriptor comparison awaits physical verification. [Results, measurement boundaries and receipt hashes](RESEARCH_ACQUISITION_RESULTS_20261201.md)
+
 ## Acquisition manifest
 
 Files can be listed with absolute or manifest-relative paths. For NASA, use the following columns.
@@ -38,7 +40,7 @@ $env:PYTHONPATH = (Resolve-Path src).Path
 & D:\radiation-edge-ai-data\envs\nasa39\Scripts\python.exe -m radiation_edge_ai.research_assay_batch --model nasa-53bp1-r1-v2 --data-root D:\radiation-edge-ai-data --input D:\samples\acquisitions.csv --out D:\radiation-edge-ai-data\research_runs\wellA_r1
 ~~~
 
-A completed CPU receipt authenticates each case, output CSV and overlay. Cancelled work can resume from its original directory with identical inputs and code. Review `sample_measurements.csv` for sample means, `measurements.csv` for individual acquisition times, and `case-*/fibers.csv` for fiber measurements. The elapsed host-to-files and network execution times have separate fields.
+A completed CPU receipt authenticates each case, output CSV and overlay. For an interrupted NASA or DNAi CPU batch, select the same manifest, model, runtime and processing configuration, then supply the original output directory and `--resume`. A provenance mismatch requires a fresh output directory. Keep the original receipt with its completed cases. Review `sample_measurements.csv` for sample means, `measurements.csv` for individual acquisition times, and `case-*/fibers.csv` for fiber measurements. The elapsed host-to-files and network execution times have separate fields.
 
 ## Compare completed research runs
 

@@ -1,5 +1,7 @@
 # ResNet18 female-fold full-neural INT16 development regression
 
+**December 1, 2026 update.** The [November 30 physical milestone](FOUR_MODEL_KL720_MILESTONE_20261130.md) supersedes the pending-device status at the end of this development record. Two physical runs of 48 training witnesses each reproduced the signed simulator words. All 48 complete packets matched across runs. That milestone reports load and USB exchange timing. The 2,400-nucleus results below use the known development panel and its BIE simulation.
+
 **The selected BIE passed all eight engineering limits on the known female
 development panel.** One Dynasty invocation evaluated the 2,400 previously
 prepared nuclei. Original FP32 and both BIEs were compared on the same
