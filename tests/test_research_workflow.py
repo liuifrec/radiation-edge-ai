@@ -118,7 +118,11 @@ def test_physical_timing_boundaries_use_authenticated_worker(tmp_path):
                                      "model_uploads": 1, "submitted": 3, "load_ms": 100,
                                      "plus_import_ms": 10}))
     receipt = {"transport_receipt_sha256": w.sha256(transport), "elapsed_host_to_files_ms": 170}
-    text = physical_timings(tmp_path, receipt, launch_ms=210)
+    launcher = {"started_utc":"2026-12-02T08:00:00+09:00", "finished_utc":"2026-12-02T08:00:00.210+09:00"}
+    assert "cold launch" not in physical_timings(tmp_path, receipt, launcher=launcher)
+    receipt["host_entry_utc"] = "2026-12-01T23:00:00.015+00:00"
+    text = physical_timings(tmp_path, receipt, launcher=launcher)
+    assert "cold launch to host batch entry 15.0 ms" in text
     assert "submitted 3" in text and "verified replies 2" in text
     assert "USB send/receive for verified replies 7.3 ms" in text and "model upload 100.0 ms" in text
     assert "host elapsed before final receipt 170.0 ms" in text and "launch through process exit 210.0 ms" in text

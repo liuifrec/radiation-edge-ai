@@ -363,7 +363,7 @@ class Workspace:
         if path:
             self.review(Path(path))
 
-    def review(self, folder, *, launch_ms=None):
+    def review(self, folder, *, launcher=None):
         self.result_dir = folder
         self.timing.configure(text="")
         self.figures = {}
@@ -381,7 +381,7 @@ class Workspace:
             if (receipt.get("schema") == "research_usb_measurements_v1"
                     and receipt.get("transport_receipt_sha256")
                     and receipt.get("status") in ("complete", "failed")):
-                self.timing.configure(text=physical_timings(folder, receipt, launch_ms=launch_ms))
+                self.timing.configure(text=physical_timings(folder, receipt, launcher=launcher))
             self.figure_hashes = {}
             for item in receipt.get("items", []):
                 if item.get("overlay"):
@@ -509,17 +509,15 @@ class Workspace:
                     self.launcher = value
                     rec = json.loads(value.read_bytes())
                     self.result_dir = job_result_directory(self.job, value, self.data)
-                    elapsed = datetime.fromisoformat(rec["finished_utc"]) - datetime.fromisoformat(rec["started_utc"])
-                    launch_ms = elapsed.total_seconds() * 1000
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
-                        self.review(self.result_dir, launch_ms=launch_ms)
+                        self.review(self.result_dir, launcher=rec)
                     elif rec["exit_code"] == 130:
                         self.review(self.result_dir)
                         self.status.set("Batch stopped. Select the same inputs and Resume CPU batch.")
                     else:
                         if self.job.hardware_requested and (self.result_dir / "receipt.json").is_file():
-                            self.review(self.result_dir, launch_ms=launch_ms)
+                            self.review(self.result_dir, launcher=rec)
                         reason = rec.get("error") or "See Runtime and log."
                         for receipt in ("transport/receipt.json", "receipt.json"):
                             file = self.result_dir / receipt
@@ -544,7 +542,7 @@ class Workspace:
             self.root.destroy()
 
 
-def physical_timings(folder, receipt, *, launch_ms=None):
+def physical_timings(folder, receipt, *, launcher=None):
     """Show only timings actually recorded by the host or its authenticated worker."""
     path = folder / "transport" / "receipt.json"
     if sha256(path) != receipt["transport_receipt_sha256"]:
@@ -552,7 +550,15 @@ def physical_timings(folder, receipt, *, launch_ms=None):
     worker = json.loads(path.read_bytes())
     rows = worker["rows"]
     submitted = worker.get("submitted", receipt.get("submitted"))
-    timings = (("PLUS import", worker.get("plus_import_ms")),
+    startup_ms = launch_ms = None
+    if launcher:
+        start = datetime.fromisoformat(launcher["started_utc"])
+        launch_ms = (datetime.fromisoformat(launcher["finished_utc"]) - start).total_seconds() * 1000
+        if receipt.get("host_entry_utc"):
+            entry = datetime.fromisoformat(receipt["host_entry_utc"])
+            startup_ms = (entry - start).total_seconds() * 1000
+    timings = (("cold launch to host batch entry", startup_ms),
+               ("PLUS import", worker.get("plus_import_ms")),
                ("device connection and check", worker.get("device_connect_and_identity_ms")),
                ("model upload", worker.get("load_ms")),
                ("USB send/receive for verified replies", sum(r["send_receive_ms"] for r in rows) if rows else None),

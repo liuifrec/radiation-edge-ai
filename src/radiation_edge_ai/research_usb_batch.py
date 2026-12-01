@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 
@@ -114,13 +115,15 @@ def export(model, root, out, plan, physical):
 
 
 def run(args):
+    host_entry_utc = datetime.now(timezone.utc).isoformat()
     root, source, out = args.data_root.resolve(strict=True), args.input.resolve(strict=True), args.out.resolve()
     checked(root in out.parents and out != source and source not in out.parents,
             "Choose a fresh result folder under the external root and outside the inputs")
     out.mkdir(parents=True,exist_ok=False)
     state = {"schema":"research_usb_measurements_v1","scope":"new research inputs",
              "engineering_qualification":False,"independent_biological_validation":False,
-             "physical_execution":False,"model":args.model,"backend":"kl720","status":"started"}
+             "physical_execution":False,"model":args.model,"backend":"kl720","status":"started",
+             "host_entry_utc":host_entry_utc}
     start = perf_counter()
     try:
         stage = out/"inputs"
