@@ -38,7 +38,7 @@ $env:PYTHONPATH = (Resolve-Path src).Path
 & D:\radiation-edge-ai-data\envs\nasa39\Scripts\python.exe -m radiation_edge_ai.research_assay_batch --model nasa-53bp1-r1-v2 --data-root D:\radiation-edge-ai-data --input D:\samples\acquisitions.csv --out D:\radiation-edge-ai-data\research_runs\wellA_r1
 ~~~
 
-A completed CPU receipt authenticates each case, output CSV and overlay. Cancelled work can resume from its original directory with identical inputs and code. Review `sample_measurements.csv` for sample means, `measurements.csv` for individual acquisition times, and `case-*/fibers.csv` for fiber measurements. The elapsed host-to-files and network execution times have separate fields.
+A completed CPU receipt authenticates each case, output CSV and overlay. For an interrupted NASA or DNAi CPU batch, select the same manifest, model, runtime and processing configuration, then supply the original output directory and `--resume`. A provenance mismatch requires a fresh output directory. Keep the original receipt with its completed cases. Review `sample_measurements.csv` for sample means, `measurements.csv` for individual acquisition times, and `case-*/fibers.csv` for fiber measurements. The elapsed host-to-files and network execution times have separate fields.
 
 ## Compare completed research runs
 

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite Radiation Edge AI and identify the source commit used in your analysis."
+type: software
+title: Radiation Edge AI
+authors:
+  - family-names: Liu
+    given-names: Yu-Chen
+version: "0.1.0rc1"
+repository-code: "https://github.com/liuifrec/radiation-edge-ai"
+license: BSD-3-Clause
