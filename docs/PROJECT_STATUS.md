@@ -6,6 +6,8 @@ The four-pipeline catalogue records engineering qualification, assay accuracy,
 independent-source validation and measured physical performance.
 [Milestone and replay evidence](FOUR_MODEL_KL720_MILESTONE_20261130.md)
 
+The December 1 research-input campaign passed the R1 and ResNet18 qualification panels. Spotiflow uploaded once and stopped before inference. Across the two passing routes, six paired trials favored the FP32 CPU for complete batch time on this host. [Matched acquisition report](RESEARCH_ACQUISITION_RESULTS_20261201.md)
+
 ## Direction and evidence boundary
 
 The first methods manuscript brings the four-model hardware evidence together with routine Windows operation and public-data demonstrations. Prospective RERF protocols address independent sources and acquisition standards. [Workspace and capability matrix](RESEARCH_WORKSPACE.md) · [Development roadmap](PLATFORM_DEVELOPMENT_ROADMAP.md) · [Manuscript figures and reproducibility](../manuscript/EVIDENCE_INDEX.md)

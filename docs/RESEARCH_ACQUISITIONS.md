@@ -11,6 +11,8 @@ Open **Research inputs**, select a model and choose a backend. **Select channels
 
 The acquisition USB adapters have device-free tests. New physical batch execution requires separate operator approval. Frozen replay and archived result review remain independently selectable. ResNet CPU results report its FP32 counterpart. Per-nucleus values from either burden model measure latent burden. Aggregate by sample for biological interpretation. DNAi exports tract classes, valid fiber counts and calibrated morphology. Spotiflow exports detected points, crop counts and target counts when a labelled nucleus mask is supplied.
 
+The December 1 qualification and timing trials used the same eight paired NASA training crops for R1 and ResNet18. Both passed. The integrated Spotiflow route stopped before its first inference, and the corrected descriptor comparison awaits physical verification. [Results, measurement boundaries and receipt hashes](RESEARCH_ACQUISITION_RESULTS_20261201.md)
+
 ## Acquisition manifest
 
 Files can be listed with absolute or manifest-relative paths. For NASA, use the following columns.

@@ -25,6 +25,10 @@ locally without CUDA or cloud inference.
 | [DNA-fiber v3 KL720 replay](docs/DNAI_V3_KL720_REPLAY.md) | Verify the archived three-field baseline offline or explicitly run its 27-window physical batch |
 | [Model and backend selection](docs/PLATFORM_DEPLOYMENT_SELECTION.md) | Browse the cross-assay catalogue and select an existing reference runner from the desktop |
 
+## Research acquisitions, December 1, 2026
+
+R1 v2 and ResNet18 each reproduced their deployed references on eight paired training acquisitions. On this Windows host the original FP32 CPU workflow finished faster in all six paired batch trials. The integrated Spotiflow adapter stopped at a descriptor identity check before inference. [Matched endpoints, timings and receipts](docs/RESEARCH_ACQUISITION_RESULTS_20261201.md)
+
 ## Physical milestone, November 30, 2026
 
 Four distinct pipelines covering three measurement tasks have run on the physical KL720. The November 30
@@ -90,7 +94,7 @@ The shared training/export entry point is `radedge-nasa`. The lightweight
 application entry point is `radedge`; use `--help` to inspect available commands.
 Prepared NASA transactions support CPU ONNX. For paired FITC/DAPI research
 acquisitions, R1 and ResNet18 each have an FP32 CPU runner and a resident
-KL720 adapter. Each adapter requires its own physical qualification. The
+KL720 adapter tested on the same eight training crops. The
 dedicated replay commands retain their original inputs and device contracts.
 [Acquisition instructions](docs/RESEARCH_ACQUISITIONS.md) · [ResNet18 frozen replay](docs/NASA_RESNET18_NEURAL16_WINDOWS.md)
 

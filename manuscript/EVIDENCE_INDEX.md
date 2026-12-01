@@ -19,6 +19,8 @@ Researchers can run local measurements with explicit assay and backend identitie
 
 The November 30 private author edition contained six figures covering the workflow schematic, workspace, assay examples, precision, hardware and ground mission. The December 1 map identifies the evidence used in the revision. Candidate model diagnostics are retained in the [candidate records](../docs/PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md).
 
+The December 1 paired application measurements cover R1 and ResNet18 on the same eight training acquisitions. Six paired trials retain process-to-result times, initialization, preparation, CPU forward or USB exchange, and case export. The integrated Spotiflow attempt supplies a stopped descriptor gate and no paired measurements. [Measured workflow and receipt index](../docs/RESEARCH_ACQUISITION_RESULTS_20261201.md)
+
 ## November 30 planning outline
 
 The following four-figure plan predates the six-figure November 30 edition.
