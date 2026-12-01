@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 from time import perf_counter
 
@@ -51,7 +52,24 @@ def checked_plan(root, path, expected, request):
     return plan, nef
 
 
-def loaded_contract(kp, model, selected, spot_smoke):
+def descriptor_record(value, *, indexed=False):
+    """Use JSON keys for PLUS quantization ordinals; preserve every other type and field."""
+    if type(value) is dict:
+        record = {}
+        for key, child in value.items():
+            if indexed and type(key) is int and key >= 0:
+                key = str(key)
+            checked(type(key) is str and key not in record, "Ambiguous or unsupported descriptor key")
+            record[key] = descriptor_record(child, indexed=key == "quantized_fixed_point_descriptor_list")
+        return record
+    if type(value) is list:
+        return [descriptor_record(child) for child in value]
+    checked(value is None or type(value) in (str, bool, int) or
+            (type(value) is float and math.isfinite(value)), "Unsupported descriptor value")
+    return value
+
+
+def loaded_contract(kp, model, selected, spot_smoke, descriptors=None):
     checked(int(model.id) == MODEL_IDS[selected], "Loaded model ID changed")
     node, = model.input_nodes
     checked(usb.descriptor_shape(node) == INPUT_SHAPES[selected], "Loaded input geometry differs")
@@ -64,8 +82,10 @@ def loaded_contract(kp, model, selected, spot_smoke):
     checked(len(entries) in ((1, 3) if selected == RESNET16 else (1,))
             and all(x.radix == radix and x.scale.value == 1 for x in entries), "Unexpected input scaling")
     if selected == SPOT:
-        checked(int(model.version) == 1 and node.get_member_variable_dict() == spot_smoke["input_descriptor"]
-                and [n.get_member_variable_dict() for n in model.output_nodes] == spot_smoke["output_descriptors"],
+        expected = {"input": spot_smoke["input_descriptor"], "outputs": spot_smoke["output_descriptors"]}
+        # JSON spelling distinguishes booleans, integers and floats that compare equal in Python.
+        checked(int(model.version) == 1 and
+                json.dumps(descriptors, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False),
                 "Spotiflow descriptors differ from the authenticated received model")
     else:
         out, = model.output_nodes
@@ -100,9 +120,19 @@ def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
     tic = perf_counter()
     (model,) = kp.core.load_model(group, nef).models
     state.update(model_uploads=1, load_ms=(perf_counter()-tic)*1000, model_id=int(model.id), version=int(model.version))
-    node = loaded_contract(kp, model, model_key, spot_smoke)
-    state["descriptors"] = {"input": node.get_member_variable_dict(),
-                            "outputs": [n.get_member_variable_dict() for n in model.output_nodes]}
+    inputs = [n.get_member_variable_dict() for n in model.input_nodes]
+    raw = {"outputs": [n.get_member_variable_dict() for n in model.output_nodes]}
+    if len(inputs) == 1:
+        raw["input"] = inputs[0]
+    else:
+        raw["inputs"] = inputs
+    try:
+        state["descriptors"] = descriptor_record(raw)
+    except ValueError:
+        # JSON cannot represent a key collision or an unknown SDK value losslessly.
+        state["descriptor_diagnostic_repr"] = repr(raw)
+        raise
+    node = loaded_contract(kp, model, model_key, spot_smoke, state["descriptors"])
     for index, item in enumerate(plan["rows"]):
         start = perf_counter()
         x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)

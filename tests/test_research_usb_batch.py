@@ -1,5 +1,6 @@
 """Offline device doubles exercise resident sequencing without importing Kneron PLUS."""
 import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -16,7 +17,10 @@ class Node:
         self.quantization_parameters = NS(v1=NS(quantized_fixed_point_descriptor_list=[NS(radix=radix,scale=NS(value=scale))]))
 
     def get_member_variable_dict(self):
-        return {"layout": self.data_layout, "shape": list(self.tensor_shape_info.v1.shape_npu)}
+        entries = self.quantization_parameters.v1.quantized_fixed_point_descriptor_list
+        return {"layout": self.data_layout, "shape": list(self.tensor_shape_info.v1.shape_npu),
+                "quantization_parameters": {"data": {"quantized_fixed_point_descriptor_list":
+                    {i: {"radix": entry.radix, "scale": entry.scale.value} for i, entry in enumerate(entries)}}}}
 
 
 class Response:
@@ -41,7 +45,8 @@ class Simulator:
                 if selected==w.SPOT else [Node(w.SINGLE,3,13,w.neural16.SCALE)])
         self.model = NS(id=w.MODEL_IDS[selected],version=int("8b29",16) if selected==w.NASA else 1,
                         input_nodes=[inp],output_nodes=outs)
-        self.smoke = {"input_descriptor":inp.get_member_variable_dict(),"output_descriptors":[n.get_member_variable_dict() for n in outs]}
+        self.smoke = json.loads(json.dumps({"input_descriptor": inp.get_member_variable_dict(),
+                                            "output_descriptors": [n.get_member_variable_dict() for n in outs]}))
         self.inference = NS(generic_data_inference_send=self.send,generic_data_inference_receive=self.receive,
                             generic_inference_retrieve_float_node=self.floating,generic_inference_retrieve_fixed_node=self.fixed)
 
@@ -107,6 +112,35 @@ def test_changed_descriptor_blocks_sending():
     with pytest.raises(ValueError, match="transport differs"):
         w.loaded_contract(kp, kp.model, w.RESNET16, None)
     assert not kp.sends
+
+
+@pytest.mark.parametrize("change", ["extra_field", "scale", "axis", "head_order", "type"])
+def test_spot_checks_complete_descriptors_and_preserves_observation(tmp_path, change):
+    kp = Simulator(w.SPOT)
+    original = json.loads(json.dumps(kp.smoke))
+    input_node = kp.smoke["input_descriptor"]
+    if change == "extra_field":
+        input_node["unregistered"] = "field"
+    elif change == "scale":
+        input_node["quantization_parameters"]["data"]["quantized_fixed_point_descriptor_list"]["0"]["scale"] += 0.01
+    elif change == "axis":
+        input_node["shape"].reverse()
+    elif change == "head_order":
+        kp.smoke["output_descriptors"].reverse()
+    else:
+        input_node["layout"] = float(input_node["layout"])
+    state = {"rows": []}
+    with pytest.raises(ValueError, match="descriptors differ"):
+        w.resident(kp, object(), b"nef", {"model": w.SPOT, "rows": []}, tmp_path, tmp_path, state, kp.smoke)
+    assert state["descriptors"] == {"input": original["input_descriptor"], "outputs": original["output_descriptors"]}
+    assert len(kp.loads) == 1 and kp.sends == []
+
+
+@pytest.mark.parametrize("invalid", [{"quantized_fixed_point_descriptor_list": {0: "a", "0": "b"}},
+                                     {2: "outside ordinal map"}, {"bad": (1, 2)}, {"bad": float("nan")}])
+def test_invalid_native_descriptor_values_fail_closed(invalid):
+    with pytest.raises(ValueError, match="descriptor"):
+        w.descriptor_record(invalid)
 
 
 def test_failure_disconnects_and_persists_receipt(monkeypatch,tmp_path):
