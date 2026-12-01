@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+from importlib.metadata import version
+from importlib.util import find_spec
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
@@ -10,8 +12,8 @@ import numpy as np
 from PIL import Image
 
 from .audit_utils import sha256_file
-from .dna_fiber.research_reference_cpu import GRAPH, SHAPE, checked
 from .dna_fiber.field_record import EXPECTED_MODEL_SHA256
+from .dna_fiber.research_reference_cpu import GRAPH, SHAPE, checked
 from .hardware.deployment_catalogue import DNAI, NASA, RESNET16
 from .research_acquisition import prepare_burden
 from .research_batch import _exclusive, _json, _table
@@ -25,6 +27,37 @@ GRAPHS = {
                "277ba0acd6c9e17200948d8f979cabe4fc56069b0e3885c7854d244667a706a2"),
     DNAI: (GRAPH, EXPECTED_MODEL_SHA256),
 }
+
+
+def processing_identity(model):
+    """Bind the numerical adapters and their libraries, including the editable DNAi code."""
+    package = Path(__file__).parent
+    sources = {}
+    libraries = ["numpy", "Pillow"]
+    if model == DNAI:
+        import cv2
+
+        local = ["dna_fiber/prepare_bie_validation_windows_512.py",
+                 "dna_fiber/evaluate_bie_biological_fidelity_512.py"]
+        spec = find_spec("dnafiber")
+        if spec is None or not spec.origin:
+            raise ValueError("Cannot locate the installed DNAi processing sources")
+        upstream = Path(spec.origin).parent
+        paths = [upstream / name for name in
+                 ("data/utils.py", "data/preprocess.py", "data/readers.py", "inference.py")]
+        paths.extend((upstream / "postprocess").glob("*.py"))
+        for path in paths:
+            sources["dnafiber/" + path.relative_to(upstream).as_posix()] = sha256_file(path)
+        libraries += ["dnafiber", "torch", "torchvision", "monai", "albumentations", "albucore",
+                      "numba", "llvmlite", "scikit-image", "scipy", "tifffile", "pandas"]
+    else:
+        local = ["research_acquisition.py"]
+    for name in local:
+        sources[name] = sha256_file(package / name)
+    versions = {name: version(name) for name in libraries}
+    if model == DNAI:
+        versions["opencv"] = cv2.__version__
+    return {"sources_sha256": sources, "versions": versions}
 
 
 def plane(row, key):
@@ -59,7 +92,10 @@ class CPU:
         self.input_name = node.name
         self.output = output.name
         self.identity = {"provider": self.session.get_providers(), "onnxruntime": ort.__version__,
-                         "graph_sha256": sha256_file(path), "graph": str(path), "dtype": "float32"}
+                         "graph_sha256": sha256_file(path), "graph": str(path), "dtype": "float32",
+                         "intra_op_num_threads": opts.intra_op_num_threads,
+                         "inter_op_num_threads": opts.inter_op_num_threads,
+                         "graph_optimization_level": opts.graph_optimization_level.name}
 
     def infer(self, array):
         result, = self.session.run([self.output], {self.input_name: array})
@@ -165,11 +201,17 @@ def run(args):
     out.mkdir(parents=True, exist_ok=args.resume)
     with _exclusive(out):
         if args.resume:
-            if json.loads((out/"plan.json").read_bytes()) != plan:
-                raise ValueError("Inputs, metadata, model or code changed")
-        else:
+            original = json.loads((out/"plan.json").read_bytes())
+            if "processing" not in original:
+                raise ValueError("Original plan lacks processing provenance; start a fresh run")
+        plan["processing"] = processing_identity(args.model)
+        if not args.resume:
             _json(out/"plan.json", plan)
+        elif original != plan:
+            raise ValueError("Inputs, metadata, model, processing or code changed")
         previous = json.loads((out/"receipt.json").read_bytes()) if args.resume and (out/"receipt.json").exists() else {}
+        if args.resume and not previous.get("runtime") and any(out.glob("case-*")):
+            raise ValueError("Completed cases lack original runtime provenance; start a fresh run")
         if previous:
             if previous.get("plan_sha256") != sha256_file(out/"plan.json"):
                 raise ValueError("Previous receipt belongs to another plan")
@@ -192,7 +234,8 @@ def run(args):
                  "engineering_qualification": False, "independent_biological_validation": False,
                  "physical_execution": False, "model": args.model, "backend": "cpu_onnx", "total": len(rows),
                  "completed": 0, "items": [], "attempts": previous.get("attempts", []),
-                 "outputs": {}, "plan_sha256": sha256_file(out/"plan.json"), "status": "running"}
+                 "outputs": {}, "plan_sha256": sha256_file(out/"plan.json"), "status": "running",
+                 "runtime": previous.get("runtime")}
         attempt = {"model_loads": 0}
         state["attempts"].append(attempt)
         runtime = None
@@ -204,7 +247,8 @@ def run(args):
                 base = out/f"case-{i:05d}"
                 if base.exists():
                     case = json.loads((base/"case.json").read_bytes())
-                    if (case["input"] != row or any(sha256_file(base/f) != h for f,h in case["files"].items())
+                    if (case.get("runtime") != state["runtime"] or case.get("plan_sha256") != state["plan_sha256"]
+                            or case["input"] != row or any(sha256_file(base/f) != h for f,h in case["files"].items())
                             or case["model_sha256"] != GRAPHS[args.model][1]):
                         raise ValueError("Previously completed case changed")
                     if "windows.json" in case["files"]:
@@ -219,11 +263,17 @@ def run(args):
                         tic = perf_counter()
                         runtime = CPU(args.model, root)
                         attempt.update(model_loads=1, model_load_ms=(perf_counter()-tic)*1000, runtime=runtime.identity)
+                        if not runtime.identity or (state["runtime"] is not None and state["runtime"] != runtime.identity):
+                            raise ValueError("Runtime identity missing or changed since the initial attempt")
+                        state["runtime"] = runtime.identity
+                        # A crash after a case rename can leave only this pre-inference receipt.
+                        _json(out/"receipt.json", state)
                     temp = out/(".case-"+uuid4().hex)
                     temp.mkdir()
                     tic = perf_counter()
                     case = (field if args.model==DNAI else burden)(row, runtime, temp)
-                    case.update(input=row, model_sha256=GRAPHS[args.model][1], host_to_files_ms=(perf_counter()-tic)*1000)
+                    case.update(input=row, model_sha256=GRAPHS[args.model][1], host_to_files_ms=(perf_counter()-tic)*1000,
+                                runtime=state["runtime"], plan_sha256=state["plan_sha256"])
                     _json(temp/"case.json", case)
                     temp.rename(base)
                 state["items"].append({**case, "item_id": active, "overlay": base.name+"/overlay.png",
