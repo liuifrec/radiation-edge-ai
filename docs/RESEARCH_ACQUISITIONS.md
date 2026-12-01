@@ -102,6 +102,8 @@ The Spotiflow panel tested deployment fidelity using the original masks, target 
 
 Each row is one observed batch. The launcher interval includes interpreter startup and teardown. The host interval includes staging, device work, reconstruction and exports before the final receipt. The component times overlap those intervals.
 
+New receipts record the UTC timestamp when the host enters the batch. Subtract the launcher receipt's `started_utc` from the batch receipt's `host_entry_utc` to measure cold launch separately from PLUS import. A later one-crop offline preflight measured **2.942 s** to batch entry and **0.063 s** for PLUS import, with zero uploads and zero inferences. Its receipts are `campaign/cold_launch_preflight/receipt.json` and `desktop_jobs/20261201T234500Z_feb637488814/launcher_receipt.json`. The two earlier physical panels predate this timestamp. Their historical startup proxy, launcher start to NTFS creation of the output directory, was 0.523 s for Spotiflow and 2.515 s for DNAi.
+
 ### Open or verify the saved outputs
 
 On the measured workstation set `$data = 'D:\radiation-edge-ai-data'`. Paths beginning with `campaign/` below are relative to `$data/scratch/local_kl720_application_20261202_r01/`. Other paths are relative to `$data/`.
@@ -119,6 +121,28 @@ On the measured workstation set `$data = 'D:\radiation-edge-ai-data'`. Paths beg
 | DNAi training-field comparator, `campaign/dnai_inputs/dnai_training_verified.json` | `80744a867ba830a45770f6bcc2fbc2e8860aabbac81a51418d5932f499574932` |
 
 The `receipt.json` in each physical output directory binds `transport/receipt.json` by SHA256. Open `measurements.csv` or `case-00000/overlay.png` directly, or use **Measurements → Open result folder…**. Each Spotiflow case includes `points.csv` and `heads.npy`. Each DNAi case includes `classes.png`, `fibers.csv`, `windows.json`, `probabilities.npy` and a `logits/` directory. The launcher timings for the Spotiflow and DNAi panels are in `desktop_jobs/20261201T233742Z_0f12edaf4710/launcher_receipt.json` and `desktop_jobs/20261201T234057Z_291548e74b66/launcher_receipt.json`, respectively.
+
+### Run the offline packet and endpoint checks
+
+From the repository root on the configured workstation, use the registered PLUS interpreter to decode the Spotiflow packets and the DNAi environment to verify the fiber outputs. The five checks below read the original experiment directories and write fresh reports in the Windows temporary directory. The campaign inventory is `campaign/campaign_index.json` (SHA256 `c3de79de9264bd0bfc9d8963fff19b24344dfb2c21d1a84965ef919bfba8084f`).
+
+```powershell
+$data = 'D:\radiation-edge-ai-data'
+$campaign = Join-Path $data 'scratch\local_kl720_application_20261202_r01'
+$plus = Join-Path $env:USERPROFILE 'venvs\kneron720\Scripts\python.exe'
+$dnai = Join-Path $data 'envs\dnai311\Scripts\python.exe'
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+$reports = Join-Path ([IO.Path]::GetTempPath()) ("radedge-verify-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $reports | Out-Null
+
+& $plus -B .\scripts\analysis\check_spotiflow_research_kl720.py --stage smoke --data-root $data --run "$campaign\spot_smoke" --out "$reports\spot-smoke.json"
+& $plus -B .\scripts\analysis\check_spotiflow_research_kl720.py --stage panel --data-root $data --run "$data\research_runs\1932a5de73e54eed9435ea3606eade43" --out "$reports\spot-panel.json"
+
+& $dnai -B .\scripts\analysis\check_dnai_research_kl720.py --stage smoke --data-root $data --input "$campaign\dnai_inputs\registered_smoke.csv" --run "$campaign\dnai_smoke" --out "$reports\dnai-smoke.json"
+& $dnai -B .\scripts\analysis\check_dnai_research_kl720.py --stage panel --data-root $data --input "$campaign\dnai_inputs\registered_panel.csv" --run "$data\research_runs\cd7886b0bbc745bbb1f3924b95655278" --out "$reports\dnai-panel.json"
+& $dnai -B .\scripts\analysis\check_dnai_research_kl720.py --stage field --data-root $data --input "$campaign\dnai_inputs\training_field.csv" --run "$campaign\dnai_training_live" --cpu-run "$campaign\dnai_training_cpu" --out "$reports\dnai-training.json"
+Get-ChildItem -LiteralPath $reports
+```
 
 ## Install and operate from a stable local release
 
