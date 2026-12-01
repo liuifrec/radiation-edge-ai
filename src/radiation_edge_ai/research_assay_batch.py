@@ -104,19 +104,23 @@ class CPU:
         return result
 
 
+def field_preview(row):
+    path = Path(row["image"])
+    if sha256_file(path) != row["image_sha256"]:
+        raise ValueError("Field changed since import")
+    with Image.open(path) as raw:
+        if row["pixel_size_um"] != .26 or raw.mode != "RGB" or raw.size != (1024, 1024) or getattr(raw, "n_frames", 1) != 1:
+            raise ValueError("DNAi requires one native 1024 × 1024 RGB field at 0.26 µm/pixel")
+        return raw.copy()
+
+
 def prepared_field(row):
     from dnafiber.data.utils import load_image
     from dnafiber.inference import transform
     from .dna_fiber.prepare_bie_validation_windows_512 import starts
 
-    path = Path(row["image"])
-    if sha256_file(path) != row["image_sha256"]:
-        raise ValueError("Field changed since import")
-    with Image.open(path) as raw:
-        if raw.mode != "RGB" or raw.size != (1024, 1024) or getattr(raw, "n_frames", 1) != 1:
-            raise ValueError("DNAi requires one native 1024 × 1024 RGB field at 0.26 µm/pixel")
-        preview = raw.copy()
-    image = load_image(path, reverse_channel=False, pixel_size=.26, verbose=False, clarity=1.)
+    preview = field_preview(row)
+    image = load_image(Path(row["image"]), reverse_channel=False, pixel_size=.26, verbose=False, clarity=1.)
     tensor = transform(image=image)["image"].unsqueeze(0).numpy().astype(np.float32, copy=False)
     if tensor.shape != (1, 3, 1024, 1024) or not np.isfinite(tensor).all():
         raise ValueError("The upstream DNAi preparation did not preserve the 1024-pixel native field")
@@ -124,17 +128,12 @@ def prepared_field(row):
 
 
 def field(row, cpu, base):
-    import torch
-    from dnafiber.inference import probas_to_segmentation
-    from dnafiber.postprocess import refine_segmentation
-    from .dna_fiber.evaluate_bie_biological_fidelity_512 import stitch_probabilities
-
     start = perf_counter()
     preview, inputs = prepared_field(row)
     pre_ms = (perf_counter()-start)*1000
     logits_dir = base/"logits"
     logits_dir.mkdir()
-    records, windows = [], []
+    windows = []
     for index, (y, x, tensor) in enumerate(inputs):
         tic = perf_counter()
         values = cpu.infer(tensor)
@@ -145,9 +144,20 @@ def field(row, cpu, base):
         np.save(logits_dir/name, values, allow_pickle=False)
         windows.append({"index": index, "y": y, "x": x, "tensor_bytes_sha256": hashlib.sha256(tensor.tobytes()).hexdigest(),
                         "logits_file": "logits/"+name, "logits_sha256": sha256_file(logits_dir/name), "neural_ms": ms})
-        records.append({"window_index": index, "image_index": 0, "sample_id": "field", "y": y, "x": x})
+    case = reconstruct_field(row, preview, base, windows)
+    return dict(case, preprocessing_ms=pre_ms, neural_ms=sum(w["neural_ms"] for w in windows))
+
+
+def reconstruct_field(row, preview, base, windows, *, save_probabilities=False):
+    import torch
+    from dnafiber.inference import probas_to_segmentation
+    from dnafiber.postprocess import refine_segmentation
+    from .dna_fiber.evaluate_bie_biological_fidelity_512 import stitch_probabilities
+
     tic = perf_counter()
-    probs = stitch_probabilities(records, logits_dir, "floating")
+    records = [{"window_index": w["index"], "image_index": 0, "sample_id": "field", "y": w["y"], "x": w["x"]}
+               for w in windows]
+    probs = stitch_probabilities(records, base/"logits", "floating")
     seg = np.asarray(probas_to_segmentation(torch.from_numpy(probs)), dtype=np.uint8)
     if seg.shape != (1024, 1024) or not np.isin(seg, [0, 1, 2]).all():
         raise ValueError("Unexpected reconstructed class map")
@@ -162,9 +172,12 @@ def field(row, cpu, base):
     Image.fromarray(rgb).save(base/"overlay.png")
     fiber_table.to_csv(base/"fibers.csv", index=False)
     _json(base/"windows.json", windows)
-    return {"valid_fibers": len(list(fibers)), "windows": len(windows), "preprocessing_ms": pre_ms,
-            "neural_ms": sum(w["neural_ms"] for w in windows), "postprocessing_ms": post_ms,
-            "files": {f: sha256_file(base/f) for f in ("classes.png", "overlay.png", "fibers.csv", "windows.json")}}
+    files = ["classes.png", "overlay.png", "fibers.csv", "windows.json"]
+    if save_probabilities:
+        np.save(base/"probabilities.npy", probs, allow_pickle=False)
+        files.append("probabilities.npy")
+    return {"valid_fibers": len(list(fibers)), "windows": len(windows), "postprocessing_ms": post_ms,
+            "files": {f: sha256_file(base/f) for f in files}}
 
 
 def burden(row, cpu, base):

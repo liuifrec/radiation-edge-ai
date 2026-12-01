@@ -37,13 +37,15 @@ class Simulator:
         self.ModelTensorDataLayout = NS(KP_MODEL_TENSOR_DATA_LAYOUT_4W4C8B=1,KP_MODEL_TENSOR_DATA_LAYOUT_1W16C8BHL=2,
                                        KP_MODEL_TENSOR_DATA_LAYOUT_8W1C16B=3, KP_MODEL_TENSOR_DATA_LAYOUT_1W16C8B=4,
                                        KP_MODEL_TENSOR_DATA_LAYOUT_16W1C8B=5)
-        self.ChannelOrdering = NS(KP_CHANNEL_ORDERING_CHW=1)
+        self.ChannelOrdering = NS(KP_CHANNEL_ORDERING_CHW=1, KP_CHANNEL_ORDERING_DEFAULT=0)
         self.GenericDataInferenceDescriptor = self.GenericInputNodeData = NS
-        inp = Node(w.INPUT_SHAPES[selected],1 if selected==w.NASA else 2,
-                   {w.NASA:7,w.RESNET16:15,w.SPOT:14}[selected],1.)
+        inp = Node(w.INPUT_SHAPES[selected],1 if selected in (w.NASA, w.DNAI) else 2,
+                   {w.NASA:7,w.RESNET16:15,w.SPOT:14,w.DNAI:5}[selected],1.)
         outs = ([Node((1,1,128,128),3,10,1.8784334659576416),Node((1,3,128,128),3,14,1.7976793050765991)]
                 if selected==w.SPOT else [Node(w.SINGLE,3,13,w.neural16.SCALE)])
-        self.model = NS(id=w.MODEL_IDS[selected],version=int("8b29",16) if selected==w.NASA else 1,
+        if selected == w.DNAI:
+            outs = [Node(w.INPUT_SHAPES[selected], 5, *w.DNAI_OUTPUT_QUANTIZATION)]
+        self.model = NS(id=w.MODEL_IDS[selected],version={w.NASA: 0x8b29, w.DNAI: 0x8b28}.get(selected, 1),
                         input_nodes=[inp],output_nodes=outs)
         self.smoke = json.loads(json.dumps({"input_descriptor": inp.get_member_variable_dict(),
                                             "output_descriptors": [n.get_member_variable_dict() for n in outs]}))
@@ -62,6 +64,8 @@ class Simulator:
         return Response(self.sends[-1]+int(self.bad_number),len(self.model.output_nodes))
 
     def fixed(self,index,*_):
+        if self.model.id == w.MODEL_IDS[w.DNAI]:
+            return NS(ndarray=np.full(w.INPUT_SHAPES[w.DNAI], -8, np.int8))
         return NS(ndarray=np.full(w.usb.descriptor_shape(self.model.output_nodes[index]),-1234,np.int16))
 
     def floating(self,index,*_):
@@ -69,7 +73,7 @@ class Simulator:
         return NS(ndarray=self.fixed(index).ndarray.astype(np.float32)/np.float32(2**radix*scale))
 
 
-@pytest.mark.parametrize("model",list(w.MODEL_IDS))
+@pytest.mark.parametrize("model",[w.NASA, w.RESNET16, w.SPOT])
 def test_one_resident_upload_and_numbered_packets(tmp_path, monkeypatch, model):
     kp=Simulator(model)
     monkeypatch.setattr(w.usb,"record_raw_receive",lambda received,path,index:{"header":received.header})
@@ -112,6 +116,73 @@ def test_changed_descriptor_blocks_sending():
     with pytest.raises(ValueError, match="transport differs"):
         w.loaded_contract(kp, kp.model, w.RESNET16, None)
     assert not kp.sends
+
+
+def test_dnai_two_ordinary_fields_use_one_resident_upload(tmp_path, monkeypatch):
+    from PIL import Image
+    from radiation_edge_ai import research_dnai_usb as fields
+    from radiation_edge_ai import research_usb_batch as batch
+
+    source = tmp_path / "images"
+    source.mkdir()
+    (source / "acquisition.json").write_text(json.dumps({"sample_id":"sample", "source_id":"source", "pixel_size_um":.26}))
+    for image in ("one", "two"):
+        Image.new("RGB", (1024, 1024)).save(source/(image+".png"))
+    stage = tmp_path/"inputs"
+    stage.mkdir()
+    transport = tmp_path/"transport"
+    transport.mkdir()
+    nef = tmp_path/"test.nef"
+    nef.write_bytes(b"fixture")
+    def registered():
+        return {w.DNAI: {"artifacts": {"nef": (nef.name, w.sha256_file(nef))}}}
+    monkeypatch.setattr(w, "catalogue", registered)
+    monkeypatch.setattr(batch, "catalogue", registered)
+    shape = (1, 3, 4, 4)
+    monkeypatch.setitem(w.INPUT_SHAPES, w.DNAI, shape)
+    monkeypatch.setattr(fields, "processing_identity", lambda model: {"test": True})
+    monkeypatch.setattr(fields, "prepared_field", lambda row: (fields.field_preview(row),
+        [(y,x,np.full(shape,-1.1,np.float32)) for y,x in w.FIELD_OFFSETS]))
+
+    def capture(resp, path, i):
+        path.write_bytes(bytes([i]))
+        return {"header": resp.header, "allocation": {"sha256": w.sha256_file(path)}}
+
+    monkeypatch.setattr(w.usb, "record_raw_receive", capture)
+    def checked_plan():
+        return w.checked_plan(tmp_path, stage/"plan.json", w.sha256_file(stage/"plan.json"), w.DNAI)
+    plan = batch.prepare(w.DNAI, source, stage, tmp_path)
+    assert len(plan["fields"]) == 2 and len(plan["rows"]) == 18 and checked_plan()[0] == plan
+    sdk = Simulator(w.DNAI)
+    state = {"rows": [], "nef_sha256": plan["nef_sha256"]}
+    w.resident(sdk, object(), b"fixture", plan, stage, transport, state)
+    assert len(sdk.loads) == 1 and sdk.sends == list(range(18))
+    calls = []
+
+    def reconstruct(row, preview, base, windows, *, save_probabilities):
+        assert [(r["y"], r["x"]) for r in windows] == w.FIELD_OFFSETS and save_probabilities
+        for window in windows:
+            logits = np.load(base/window["logits_file"])
+            np.testing.assert_array_equal(logits, np.full(shape, -8/np.float32(w.DNAI_OUTPUT_QUANTIZATION[1]), np.float32))
+        calls.append(row["item_id"])
+        return {"files":{}, "valid_fibers":2, "windows":9, "postprocessing_ms":.1}
+
+    monkeypatch.setattr(fields, "reconstruct_field", reconstruct)
+    items, files = batch.export(w.DNAI, tmp_path, tmp_path, plan, state)
+    assert calls == ["one", "two"] and [r["windows"] for r in items] == [9,9]
+    assert files["sample_measurements.csv"] == w.sha256_file(tmp_path/"sample_measurements.csv")
+    plan["rows"][10]["x"] = 0
+    (stage/"plan.json").write_text(json.dumps(plan))
+    with pytest.raises(ValueError, match="origins or order"):
+        checked_plan()
+
+
+def test_dnai_wrong_output_scale_stops_before_inference():
+    sdk = Simulator(w.DNAI)
+    sdk.model.output_nodes[0].quantization_parameters.v1.quantized_fixed_point_descriptor_list[0].scale.value = 1.0
+    with pytest.raises(ValueError, match="scaling changed"):
+        w.loaded_contract(sdk, sdk.model, w.DNAI, None)
+    assert not sdk.sends
 
 
 @pytest.mark.parametrize("change", ["extra_field", "scale", "axis", "head_order", "type"])
