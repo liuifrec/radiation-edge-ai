@@ -1,16 +1,18 @@
 # Project status
 
-**Updated December 1, 2026 (Japan time).** Two physical ResNet18 panels produced
+**Updated December 2, 2026 (Japan time).** The immediate priority is ordinary microscopy acquisition on the local KL720 through the Windows application. Select a model, submit compatible images and retrieve measurements, overlays and a physical execution receipt. [Operator instructions](RESEARCH_WORKSPACE.md)
+
+Two physical ResNet18 reference panels produced
 96 exact signed outputs, with all 48 response packets identical across runs.
 The four-pipeline catalogue records engineering qualification, assay accuracy,
 independent-source validation and measured physical performance.
 [Milestone and replay evidence](FOUR_MODEL_KL720_MILESTONE_20261130.md)
 
-The December 1 research-input campaign passed the R1 and ResNet18 qualification panels. Spotiflow uploaded once and stopped before inference. Across the two passing routes, six paired trials favored the FP32 CPU for complete batch time on this host. [Matched acquisition report](RESEARCH_ACQUISITION_RESULTS_20261201.md)
+On December 2 the Windows application ran the corrected Spotiflow adapter on 47 NASA crops and the DNAi v3 adapter on three registered RGB fields. Each panel used one model upload and produced per-image overlays, measurement tables and packet receipts. On December 1 R1 and ResNet18 each matched their deployed reference on eight paired NASA training crops. All six paired batch times favored the FP32 CPU on this workstation. [December 2 measurements and receipts](RESEARCH_ACQUISITIONS.md#december-2-ordinary-input-kl720-runs) · [December 1 comparison](RESEARCH_ACQUISITION_RESULTS_20261201.md)
 
 ## Direction and evidence boundary
 
-The first methods manuscript brings the four-model hardware evidence together with routine Windows operation and public-data demonstrations. Prospective RERF protocols address independent sources and acquisition standards. [Workspace and capability matrix](RESEARCH_WORKSPACE.md) · [Development roadmap](PLATFORM_DEVELOPMENT_ROADMAP.md) · [Manuscript figures and reproducibility](../manuscript/EVIDENCE_INDEX.md)
+NASA public microscopy anchors routine local NPU operation. The platform adds complementary assays where a released model and measured engineering evidence support a useful next step. The methods manuscript and software release record the results. Prospective RERF protocols address independent sources and acquisition standards. [Workspace and capability matrix](RESEARCH_WORKSPACE.md) · [Development roadmap](PLATFORM_DEVELOPMENT_ROADMAP.md) · [Manuscript figures and reproducibility](../manuscript/EVIDENCE_INDEX.md)
 
 The platform supports ground-based, multi-assay radiation microscopy. Public NASA images anchor the radiation-response demonstration. A released model can enter the engineering collection on the strength of measured deployment fidelity. Suitability for an individual assay depends on its accuracy against the corresponding reference endpoint. Prospective RERF sample evaluation is a future research objective.
 
@@ -39,8 +41,8 @@ manual annotations or NASA references identifies task performance.
 | Model / track | Deployment evidence | Task-specific accuracy and disposition | Evidence |
 | --- | --- | --- | --- |
 | NASA R1 v2 / R1CountNetV1 | Historical physical validation is recorded in the repository; a fresh 2,058-nucleus replay was reported | Original seven biological-fidelity criteria passed within the documented cohort; retain as the NASA reference | [E01](PROGRESS_EVIDENCE_20261124.md#e01-nasa-r1-v2) |
-| DNAi v3 | Repeated 27-window physical replays and downstream reproduction reported | Retain as the physical DNA-fiber reference; three-field characterization is not broad human-ground-truth validation | [E04](PROGRESS_EVIDENCE_20261124.md#e04-dnai-reference-and-candidates) |
-| Spotiflow `general` | Archived physical receipt for all 63 engineering inputs verified offline against the qualified higher-precision NEF and input identities | Hardware-qualified for this configuration. Native NASA bag MAE was 11.724 foci/nucleus. NASA biological accuracy remains unqualified. | [E05](PROGRESS_EVIDENCE_20261124.md#e05-pretrained-native-screen), [E06](PROGRESS_EVIDENCE_20261124.md#e06-spotiflow-conversion-and-physical-qualification) |
+| DNAi v3 | The ordinary-input Windows adapter matched all 27 registered window outputs, three physical masks and all 35 valid fiber measurements | The registered fields yielded 12, 13 and 10 physical fibers. This deployment comparison reuses the public intergrader images. | [Measured fields](RESEARCH_ACQUISITIONS.md#december-2-ordinary-input-kl720-runs) |
+| Spotiflow `general` | The 47-crop Windows acquisition matched the signed outputs, point coordinates and target assignments from the original 63-case panel | Native NASA bag MAE was 11.724 foci/nucleus. The hardware result establishes deployment fidelity on these inputs. NASA burden accuracy remains unqualified. | [Windows panel](RESEARCH_ACQUISITIONS.md#december-2-ordinary-input-kl720-runs) · [Original conversion](PROGRESS_EVIDENCE_20261124.md#e06-spotiflow-conversion-and-physical-qualification) |
 | NASA MobileNetV2 | Female-fold training FP32 parity and standard INT8 PTQ passed. A real KL720 fixed simulator evaluated 2,400 paired development nuclei. | Seven of eight engineering gates passed. Mean absolute bag shift was 0.084169 foci/nucleus (limit 0.05). NEF compilation is blocked. Male-1 remains excluded. | [Qualification, source metrics and reproducibility](NASA_MOBILENET_V2_FEMALE_QUALIFICATION.md) |
 | NASA ResNet18 standard INT8 | Frozen female development BIE | Six of eight limits passed. Mean and maximum absolute bag shifts failed. | [Recovery and replay](NASA_POC_PTQ_RECOVERY.md) |
 | NASA MobileNetV2 higher precision | Training-only datapath16 and neural16 simulator comparisons | Both variants failed source non-regression. | [Paired attribution](NASA_CROSS_ARCHITECTURE_PRECISION_RESULTS.md) |
@@ -112,7 +114,7 @@ artifact backup and a restoration check remain unconfirmed here. See
 ## Ordered next milestones
 
 1. Run the [Windows workspace](RESEARCH_WORKSPACE.md) with supported inputs and retain assay-level outputs, model identities and timing.
-2. Extend endpoint coverage with released micronucleus and comet models on annotated public data. [Candidate shortlist](PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md)
+2. Take the released MNFinder Attention model into one instrumented placement check. Its native micronucleus and primary-nucleus endpoints and ONNX fidelity are measured. The previous 240-second evaluation yielded no placement report. [Next deployment cycle](PLATFORM_DEVELOPMENT_ROADMAP.md#next-deployment-cycle)
 3. Assemble the [methods manuscript](../manuscript/EVIDENCE_INDEX.md) from the public demonstrations and physically measured deployments.
 4. Develop the prospective RP using the [independent-source protocol](NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md). Preserve the [clipping analysis](NASA_RESNET18_SATURATION_20261130.md), precision failures and [measured simulator costs](NASA_RESNET18_CSIM_COST_20261130.md).
 

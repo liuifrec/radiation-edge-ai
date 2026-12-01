@@ -1,6 +1,6 @@
 # Project Charter
 
-**Research platform direction, 2026-11-30.** Four physical pipelines now anchor the ground-based methods study. The [capability matrix](RESEARCH_WORKSPACE.md) defines the workflows a researcher can run and the [manuscript evidence index](../manuscript/EVIDENCE_INDEX.md) defines the present claims.
+**Research platform direction, December 2, 2026.** The primary deliverable is a Windows microscopy application that runs compatible inputs on the local Kneron KL720 and returns inspectable measurements and overlays. NASA public microscopy is the starting point. Add released models that measure complementary radiation-biology endpoints. Manuscript and release work document the operating application and its evidence. [Workspace capability matrix](RESEARCH_WORKSPACE.md) · [Evidence index](../manuscript/EVIDENCE_INDEX.md)
 
 The [project status](PROJECT_STATUS.md) is the current progress entry point.
 The [evidence ledger](PROGRESS_EVIDENCE_20261124.md) distinguishes inspected
@@ -106,7 +106,7 @@ versioned profiles for new models and benchmarks.
 | Priority | Deliverable | Completion condition |
 | --- | --- | --- |
 | 1 | Routine Windows operation | Discover installed runtimes and assets, select one of the four models, run supported inputs and export measurements with receipts |
-| 2 | Expand to new measurement tasks | Screen released micronucleus and comet models first, retaining original public partitions and assay-specific references |
+| 2 | Expand to a complementary endpoint | Resolve KL720 placement for the released MNFinder Attention micronucleus classifier with one bounded diagnostic, retaining its published evaluation partition and endpoint |
 | 3 | Reproducible public demonstrations | Link input acquisition, exact membership, reference annotations, operator-visible figures and measured timings |
 | 4 | First methods paper and prospective RP | Publish the ground-based software and public demonstrations. Propose independent biological qualification, acquisition standards and RERF sample studies as future funded work |
 

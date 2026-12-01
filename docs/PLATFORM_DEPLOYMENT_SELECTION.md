@@ -14,7 +14,7 @@ against a limit of 0.05, so the launcher offers no USB backend for this model.
 Use `radedge-deployments --model nasa-mobilenetv2 --data-root $Root --verify`
 to verify the original five artifact hashes. [Campaign PR](https://github.com/liuifrec/radiation-edge-ai/pull/41)
 
-The desktop exposes three reference pipelines. Choose **List all deployment references and candidates** to see engineering status and assay scope. **Verify selected reference artifacts (offline)** checks the listed file hashes under the external data root. These actions do not open USB. The existing pretrained registry still exposes per-stage Spotiflow qualification, licenses, schemas and evidence.
+For ordinary microscopy inputs open the [Windows research workspace](RESEARCH_WORKSPACE.md). The advanced desktop's **Run selected reference model** action exposes the three routes below. **List all deployment references and candidates** lists engineering status and assay scope. **Verify selected reference artifacts (offline)** checks file hashes under the external data root.
 
 | Model | Selectable backend | Input and output |
 | --- | --- | --- |
@@ -36,4 +36,4 @@ The installed entry point is `radedge-deployments`. Presence and SHA256 verifica
 
 ## Batch boundaries
 
-The NASA and DNAi reference commands preload one NEF for the whole frozen batch. Each window or nucleus retains its source identity, request order, output and timing. Failure is reported by the chosen backend. Spotiflow’s desktop action accepts one crop. Its separate engineering-panel command supports a fixed 63-case hardware batch, following a matching physical smoke. Multi-crop acquisitions with new user images need their own explicit input manifest, identity checks, one model upload per worker and per-image output and timing checks before that mode can be enabled. [NASA replay](NASA_LOCAL_NPU_QUICKSTART.md) · [DNAi replay](DNAI_V3_KL720_REPLAY.md) · [Spotiflow contracts](SPOTIFLOW_RUNTIME_RECOVERY.md)
+The NASA and DNAi reference commands preload one NEF for the frozen batch. Each window or nucleus retains its source identity, request order, output and timing. The advanced Spotiflow reference action accepts one crop. Its separate 63-case engineering-panel command requires the matching historical smoke. For compatible user acquisitions, the normal workspace runs resident batches and records measurements, timings and packet identities per input. [Ordinary acquisition instructions](RESEARCH_ACQUISITIONS.md) · [NASA replay](NASA_LOCAL_NPU_QUICKSTART.md) · [DNAi replay](DNAI_V3_KL720_REPLAY.md) · [Spotiflow contracts](SPOTIFLOW_RUNTIME_RECOVERY.md)

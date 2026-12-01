@@ -25,9 +25,17 @@ locally without CUDA or cloud inference.
 | [DNA-fiber v3 KL720 replay](docs/DNAI_V3_KL720_REPLAY.md) | Verify the archived three-field baseline offline or explicitly run its 27-window physical batch |
 | [Model and backend selection](docs/PLATFORM_DEPLOYMENT_SELECTION.md) | Browse the cross-assay catalogue and select an existing reference runner from the desktop |
 
-## Research acquisitions, December 1, 2026
+## Run compatible microscopy inputs on the local KL720
 
-R1 v2 and ResNet18 each reproduced their deployed references on eight paired training acquisitions. On this Windows host the original FP32 CPU workflow finished faster in all six paired batch trials. The integrated Spotiflow adapter stopped at a descriptor identity check before inference. [Matched endpoints, timings and receipts](docs/RESEARCH_ACQUISITION_RESULTS_20261201.md)
+On the configured Windows workstation, start the research application from the repository root.
+
+```powershell
+.\scripts\windows\start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data
+```
+
+Choose **Research inputs**, your **Pipeline**, and **KL720 USB**. Select the compatible input and click **Run assay**. Read counts or burdens in **Measurements**, select a row to view its overlay, or choose **Show export files** for CSVs, case files and device receipts. R1 v2 and ResNet18 take paired FITC/DAPI crops. Spotiflow takes grayscale crops with optional labelled target masks. DNAi v3 takes 1024 × 1024 RGB fields at a declared 0.26 µm/pixel. [Example files and steps for all four models](docs/RESEARCH_ACQUISITIONS.md#run-a-registered-example-through-the-application)
+
+The December 2 Windows panels reproduced Spotiflow's physical outputs on 47 training crops and DNAi v3's physical outputs on all 27 windows of three registered fields. The previous R1 and ResNet18 panels matched their deployed references on eight paired NASA training acquisitions. In six matched process-time trials the FP32 CPU finished those small burden batches faster on this workstation. [December 2 endpoints and receipts](docs/RESEARCH_ACQUISITIONS.md#december-2-ordinary-input-kl720-runs) · [December 1 paired timings](docs/RESEARCH_ACQUISITION_RESULTS_20261201.md)
 
 ## Physical milestone, November 30, 2026
 
@@ -54,12 +62,9 @@ precision variants do not increase the architecture-family count.
 
 ## Development priorities
 
-1. Register independent sources, blinded sample-level references and prospective
-   acceptance criteria for NASA 53BP1 burden. [Study design](docs/NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md)
-2. Use the existing paired predictions to quantify the contribution of the three
-   saturated development outputs. [Saturation analysis](docs/NASA_RESNET18_SATURATION_20261130.md)
-3. Screen released models for additional biological measurements, starting with
-   micronucleus frequency and comet-tail DNA. [Candidate assessment](docs/PRETRAINED_MEASUREMENT_CANDIDATES_20261130.md)
+1. Keep the four supported KL720 routes usable on compatible microscopy inputs. Record source identities, overlays, endpoint measurements and device receipts for each new batch. [Windows operator guide](docs/RESEARCH_WORKSPACE.md)
+2. Evaluate the released MNFinder Attention graph for micronuclei per 100 primary nuclei. The next decision is whether the existing graph fits the KL720. [Native results, compiler limit and next bounded check](docs/PLATFORM_DEVELOPMENT_ROADMAP.md#next-deployment-cycle)
+3. Preserve the independent-source NASA study design and the methods evidence for subsequent research. [Prospective study protocol](docs/NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md) · [Manuscript evidence](manuscript/EVIDENCE_INDEX.md)
 
 The [integration plan](docs/POC_INTEGRATION_PLAN.md) defines completion criteria.
 The [NASA multi-model plan](docs/NASA_MULTI_MODEL_PLAN.md) retains the benchmark
