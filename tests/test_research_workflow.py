@@ -6,6 +6,7 @@ import pytest
 
 from radiation_edge_ai import research_workflow as w
 from radiation_edge_ai.reference_results import checked, measurements
+from radiation_edge_ai.research_desktop import physical_timings
 
 
 def inventory(tmp_path):
@@ -24,7 +25,6 @@ def test_offline_exports_cover_complete_physical_catalogue(tmp_path):
         assert job.hardware_requested is False
         assert "radiation_edge_ai.reference_results" in job.argv
         assert job.assay_id == model and model in job.argv
-    assert w.choices(w.DNAI, w.RESEARCH) == (w.ONNX,)
 
 
 def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
@@ -34,9 +34,13 @@ def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
     assert (job.hardware_requested, job.source) == (False, None)
     assert job.argv[job.argv.index("--backend") + 1] == "onnx"
     assert "--cancel-file" in job.argv
-    _, physical = w.make_job(*args, w.NPU, str(tmp_path))
-    assert physical.hardware_requested and "radiation_edge_ai.research_usb_batch" in physical.argv
-    assert "--execute" in physical.argv
+    for model in w.MODELS:
+        if w.NPU not in w.choices(model, w.RESEARCH):
+            continue
+        _, physical = w.make_job(args[0], available, model, w.RESEARCH, w.NPU, str(tmp_path))
+        assert physical.hardware_requested and "radiation_edge_ai.research_usb_batch" in physical.argv
+        assert physical.argv[physical.argv.index("--model") + 1] == model
+        assert "--execute" in physical.argv
     for model in (w.NASA, w.RESNET16, w.DNAI):
         _, job = w.make_job(tmp_path / "source", available, model, w.RESEARCH, w.ONNX, str(tmp_path))
         assert "radiation_edge_ai.research_assay_batch" in job.argv and not job.hardware_requested
@@ -79,6 +83,46 @@ def test_discovery_respects_explicit_missing_plus_and_never_infers(tmp_path, mon
     assert found["device"]["state"] == "PLUS runtime missing"
     assert found["runtimes"]["nasa"] == str(Path(sys.executable).resolve())
     assert all(a["state"] == "missing" for a in found["artifacts"][w.SPOT].values())
+
+
+def test_research_usb_readiness_uses_selected_route_files(tmp_path, monkeypatch):
+    for var, _ in w.RUNTIMES.values():
+        monkeypatch.setenv(var, sys.executable)
+    found = w.discover(tmp_path)
+    spot_files = found["spot_usb_files"]
+    for model, reference in ((w.DNAI, "physical_replay"), (w.SPOT, None)):
+        entries = found["artifacts"][model]
+        required = [tmp_path / entries["nef"]["path"]]
+        if reference:
+            required.append(tmp_path / entries[reference]["path"])
+        else:
+            required += [Path(p) for p in spot_files.values()]
+        problems = w.research_usb_issues(found, model)
+        assert len(problems) == len(required)
+        assert all(any(str(p) in msg for msg in problems) for p in required)
+        for p in required:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.touch()
+        assert w.research_usb_issues(found, model) == []
+    found["device"]["state"] = "unavailable"
+    found["runtimes"]["plus"] = None
+    messages = " ".join(w.research_usb_issues(found, w.DNAI))
+    assert "RADEDGE_KL720_PYTHON" in messages and "Refresh discovery" in messages
+
+
+def test_physical_timing_boundaries_use_authenticated_worker(tmp_path):
+    transport = tmp_path / "transport" / "receipt.json"
+    transport.parent.mkdir()
+    transport.write_text(json.dumps({"rows": [{"send_receive_ms": 3.1}, {"send_receive_ms": 4.2}],
+                                     "model_uploads": 1, "load_ms": 100, "plus_import_ms": 10}))
+    receipt = {"transport_receipt_sha256": w.sha256(transport), "elapsed_host_to_files_ms": 170}
+    text = physical_timings(tmp_path, receipt, launch_ms=210)
+    assert "total USB send/receive 7.3 ms" in text and "model upload 100.0 ms" in text
+    assert "host batch through export 170.0 ms" in text and "launch through process exit 210.0 ms" in text
+    assert "device connection" not in text
+    transport.write_text("{}")
+    with pytest.raises(ValueError, match="timing receipt"):
+        physical_timings(tmp_path, receipt)
 
 
 def test_resnet_physical_requires_authenticated_smoke(tmp_path, monkeypatch):

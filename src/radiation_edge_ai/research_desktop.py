@@ -6,14 +6,15 @@ import json
 import os
 import queue
 import threading
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
 from .desktop_runtime import sha256
-from .hardware.deployment_catalogue import SPOT
+from .hardware.deployment_catalogue import NASA, SPOT
 from .research_workflow import (
-    ARCHIVE, FROZEN, INPUT_SCOPE, MODELS, ONNX, RESEARCH, TORCH, choices,
-    discover, job_result_directory, make_job, run_workflow, source_checkout,
+    ARCHIVE, FROZEN, INPUT_SCOPE, MODELS, NPU, ONNX, RESEARCH, TORCH, choices,
+    discover, job_result_directory, make_job, research_usb_issues, run_workflow, source_checkout,
 )
 
 
@@ -33,7 +34,7 @@ class Workspace:
         self.model_ids = {value[0]: key for key, value in MODELS.items()}
         self.model = tk.StringVar(value=MODELS[SPOT][0])
         self.mode = tk.StringVar(value=RESEARCH)
-        self.backend = tk.StringVar()
+        self.backend = tk.StringVar(value=NPU)
         self.source = tk.StringVar()
         self.status = tk.StringVar(value="Discovering local runtimes, model files and USB devices…")
         self.scope = tk.StringVar()
@@ -99,6 +100,8 @@ class Workspace:
         self.case_box = ttk.Combobox(toolbar, textvariable=self.case, state="readonly", width=32)
         self.case_box.pack(side="right")
         self.case_box.bind("<<ComboboxSelected>>", lambda _: self.show_overlay())
+        self.timing = ttk.Label(results, wraplength=950, justify="left")
+        self.timing.pack(fill="x", pady=3)
         pane = ttk.Panedwindow(results, orient="vertical")
         pane.pack(fill="both", expand=True, pady=6)
         grid = ttk.Frame(pane)
@@ -132,28 +135,41 @@ class Workspace:
             self.mode.set(FROZEN)
         frozen = self.mode.get() == FROZEN
         values = choices(self.current, self.mode.get())
+        if frozen and event and event.widget == self.selectors[1]:
+            self.backend.set(ARCHIVE)
         if self.backend.get() not in values:
-            self.backend.set(values[0] if values else "")
+            self.backend.set(NPU if not frozen and NPU in values else next(iter(values), ""))
         self.selectors[2].configure(values=values)
         if frozen:
             self.source.set("")
-        self.input_box.configure(state="disabled" if frozen else "normal")
+        self.input_box.configure(state="disabled" if frozen or self.busy else "normal")
         for b in self.input_buttons:
             b.configure(state="disabled" if frozen or self.busy else "normal")
         if self.current == SPOT:
             self.input_buttons[2].configure(state="disabled")
+        self.input_buttons[0].configure(text="Image or manifest…" if self.current == SPOT else "Choose manifest…")
         self.scope.set((f"{MODELS[self.current][1]} • {MODELS[self.current][2]}. "
                         "Review exports archived measurements. An inference backend runs the registered panel.")
                        if frozen else INPUT_SCOPE[self.current])
-        self.start.configure(state="normal" if values and self.inventory and not self.busy else "disabled",
+        physical_batch = not frozen and self.backend.get() == NPU
+        issues = research_usb_issues(self.inventory, self.current) if physical_batch and self.inventory else []
+        ready = values and self.inventory and not self.busy and not issues
+        self.start.configure(state="normal" if ready else "disabled",
                              text="Export reference results" if self.backend.get() == ARCHIVE else "Run assay")
         batch = not frozen and self.backend.get() in (ONNX, TORCH)
         self.resume.configure(state="normal" if batch and self.inventory and not self.busy else "disabled")
-        if self.inventory:
+        if physical_batch and self.inventory:
+            self.scope_info.configure(text="\n".join(issues) if issues else
+                                      f"One KL720 model upload per batch. Results will be saved under {self.data / 'research_runs'}.")
+        elif self.inventory and not frozen:
+            self.scope_info.configure(text=f"Results will be saved under {self.data / 'research_runs'}.")
+        elif self.inventory:
             entries = self.inventory["artifacts"][self.current]
             missing = [name for name, a in entries.items() if a["state"] == "missing"]
             self.scope_info.configure(text="Missing registered artifacts: " + ", ".join(missing) if missing
                                       else f"Located {len(entries)} registered artifacts. The runner checks the required identities.")
+        else:
+            self.scope_info.configure(text="")
 
     def note(self, line):
         self.log.configure(state="normal")
@@ -177,8 +193,13 @@ class Workspace:
 
     def pick_file(self):
         from tkinter import filedialog
-        path = filedialog.askopenfilename(parent=self.root, filetypes=[
-            ("Research images and manifests", "*.npy *.tif *.tiff *.csv *.json"), ("All files", "*")])
+        if self.current == SPOT:
+            formats = ("Grayscale crop or CSV manifest", "*.npy *.tif *.tiff *.csv")
+        elif self.current == NASA and self.backend.get() == ONNX:
+            formats = ("Acquisition CSV or prepared assay JSON", "*.csv *.json")
+        else:
+            formats = ("Acquisition CSV", "*.csv")
+        path = filedialog.askopenfilename(parent=self.root, filetypes=[formats])
         if path:
             self.source.set(path)
 
@@ -300,11 +321,12 @@ class Workspace:
         except (ValueError, OSError) as exc:
             self.error(str(exc))
             return
-        if job.hardware_requested and not messagebox.askyesno("Run physical inference",
-                (f"Load {self.model.get()} onto the KL720 and execute the selected inputs? " +
-                 ("The new-input batch adapter is awaiting a live hardware trial. "
-                  "This run records research measurements." if self.mode.get() == RESEARCH else "")), parent=self.root):
-            return
+        if job.hardware_requested:
+            prompt = f"Load {self.model.get()} on the KL720 and run the selected inputs?"
+            if job.output:
+                prompt += f"\n\nSave results to {job.output}"
+            if not messagebox.askyesno("Run physical inference", prompt, parent=self.root):
+                return
         self.busy = True
         self.job = job
         self.cancel_path = signal if "--cancel-file" in job.argv else None
@@ -341,20 +363,23 @@ class Workspace:
         if path:
             self.review(Path(path))
 
-    def review(self, folder):
+    def review(self, folder, *, launch_ms=None):
         self.result_dir = folder
+        self.timing.configure(text="")
         self.figures = {}
         self.case.set("")
         self.case_box.configure(values=())
         self.image.configure(image="", text="")
         self.table.delete(*self.table.get_children())
-        self.table.configure(columns=())
+        self.table.configure(displaycolumns="#all", columns=())
         try:
             path = next((folder / filename for filename in ("receipt.json", "hardware_receipt.json",
                         "replay_receipt.json", "launcher_receipt.json") if (folder / filename).is_file()),
                         folder / "receipt.json")
             receipt = json.loads(path.read_bytes()) if path.is_file() else {}
             checksums = receipt.get("exports", receipt.get("outputs", {}))
+            if receipt.get("schema") == "research_usb_measurements_v1" and receipt.get("physical_execution"):
+                self.timing.configure(text=physical_timings(folder, receipt, launch_ms=launch_ms))
             self.figure_hashes = {}
             for item in receipt.get("items", []):
                 if item.get("overlay"):
@@ -379,7 +404,9 @@ class Workspace:
                 with table.open(encoding="utf-8-sig", newline="") as handle:
                     reader = csv.reader(handle)
                     columns = next(reader)
-                    self.table.configure(columns=columns)
+                    endpoints = [c for c in ("item_id", "crop_count", "target_count", "valid_fibers",
+                                             "latent_burden") if c in columns]
+                    self.table.configure(columns=columns, displaycolumns=endpoints + [c for c in columns if c not in endpoints])
                     for c in columns:
                         self.table.heading(c, text=c)
                         self.table.column(c, width=max(105, min(230, len(c) * 8)), stretch=False)
@@ -482,12 +509,25 @@ class Workspace:
                     self.result_dir = job_result_directory(self.job, value, self.data)
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
-                        self.review(self.result_dir)
+                        elapsed = datetime.fromisoformat(rec["finished_utc"]) - datetime.fromisoformat(rec["started_utc"])
+                        self.review(self.result_dir, launch_ms=elapsed.total_seconds() * 1000)
                     elif rec["exit_code"] == 130:
                         self.review(self.result_dir)
                         self.status.set("Batch stopped. Select the same inputs and Resume CPU batch.")
                     else:
-                        self.status.set("Run failed. See Runtime and log • " + str(value))
+                        reason = rec.get("error") or "See Runtime and log."
+                        for receipt in ("transport/receipt.json", "receipt.json"):
+                            file = self.result_dir / receipt
+                            if file.is_file():
+                                try:
+                                    details = json.loads(file.read_bytes()).get("error")
+                                except (ValueError, OSError):
+                                    continue
+                                if details:
+                                    reason = details
+                                    break
+                        self.note(f"Failed run output: {self.result_dir}")
+                        self.status.set(f"Run failed • {reason} • {self.result_dir}")
                 else:
                     self.error(value)
         self.root.after(100, self.poll)
@@ -497,6 +537,23 @@ class Workspace:
             self.status.set("A job is active. Stop the CPU batch or wait for the guarded runner to finish.")
         else:
             self.root.destroy()
+
+
+def physical_timings(folder, receipt, *, launch_ms=None):
+    """Show only timings actually recorded by the host or its authenticated worker."""
+    path = folder / "transport" / "receipt.json"
+    if sha256(path) != receipt["transport_receipt_sha256"]:
+        raise ValueError("The USB timing receipt differs from its recorded hash.")
+    worker = json.loads(path.read_bytes())
+    rows = worker["rows"]
+    timings = (("PLUS import", worker.get("plus_import_ms")),
+               ("device connection and check", worker.get("device_connect_and_identity_ms")),
+               ("model upload", worker.get("load_ms")),
+               ("total USB send/receive", sum(r["send_receive_ms"] for r in rows)),
+               ("host batch through export", receipt.get("elapsed_host_to_files_ms")),
+               ("launch through process exit", launch_ms))
+    observed = [f"{name} {value:,.1f} ms" for name, value in timings if value is not None]
+    return " • ".join([f"KL720 • model uploads {worker['model_uploads']} • inferences {len(rows)}", *observed])
 
 
 def subprocess_command(argv):
