@@ -132,11 +132,16 @@ def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
 
 
 def run(args):
+    import_start = perf_counter()
     import kp
+    plus_import_ms = (perf_counter()-import_start)*1000
     root = args.data_root.resolve(strict=True)
     plan, nef = checked_plan(root, args.plan, args.plan_sha256, args.model)
-    checked(kp.core.get_version() == "3.2.0" and sha256_file(Path(kp.__file__).parent/"lib/libkplus.dll") == DLL_SHA,
+    identity_start = perf_counter()
+    plus_version = kp.core.get_version()
+    checked(plus_version == "3.2.0" and sha256_file(Path(kp.__file__).parent/"lib/libkplus.dll") == DLL_SHA,
             "Unexpected PLUS version or DLL")
+    plus_identity_ms = (perf_counter()-identity_start)*1000
     from .hardware.pretrained_models import model_record, verified_artifact
     record = model_record("spotiflow/general", variant="full_int16_transport")
     smoke = json.loads(verified_artifact(record, "physical_smoke", root).read_bytes())
@@ -147,13 +152,15 @@ def run(args):
     checked(root in out.parents and args.plan.resolve().parent != out, "Use a fresh output directory under the external root")
     out.mkdir(parents=True, exist_ok=False)
     state = {"schema":"research_usb_batch_v1","model":args.model, "plan_sha256":args.plan_sha256,
-             "nef_sha256":plan["nef_sha256"], "runtime":kp.core.get_version(), "dll_sha256":DLL_SHA,
+             "nef_sha256":plan["nef_sha256"], "runtime":plus_version, "dll_sha256":DLL_SHA,
+             "plus_import_ms":plus_import_ms, "plus_identity_ms":plus_identity_ms,
              "scope":"new research inputs","model_uploads":0,"rows":[],"physical_execution":False,"status":"started"}
     group = None
     try:
         if not args.execute:
             state.update(status="offline_preflight", inputs_verified=len(plan["rows"]))
             return state
+        connect_start = perf_counter()
         selected = usb.select_kl720(usb.scan_descriptors(kp), args.port)
         state["device"] = selected.get_member_variable_dict()
         check_device(state["device"], expected_kn=kn)
@@ -162,6 +169,7 @@ def run(args):
         kp.core.set_timeout(device_group=group, milliseconds=10000)
         state["system"] = kp.core.get_system_info(group, port).get_member_variable_dict()
         check_device(state["device"], state["system"], firmware, expected_kn=kn)
+        state["device_connect_and_identity_ms"] = (perf_counter()-connect_start)*1000
         resident(kp, group, nef, plan, args.plan.resolve().parent, out, state, smoke)
         state.update(status="complete",physical_execution=True)
         return state
