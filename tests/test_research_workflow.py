@@ -1,11 +1,13 @@
 import json
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from radiation_edge_ai import research_workflow as w
 from radiation_edge_ai.reference_results import checked, measurements
+from radiation_edge_ai.research_desktop import Workspace, physical_timings
 
 
 def inventory(tmp_path):
@@ -24,7 +26,6 @@ def test_offline_exports_cover_complete_physical_catalogue(tmp_path):
         assert job.hardware_requested is False
         assert "radiation_edge_ai.reference_results" in job.argv
         assert job.assay_id == model and model in job.argv
-    assert w.choices(w.DNAI, w.RESEARCH) == (w.ONNX,)
 
 
 def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
@@ -34,9 +35,13 @@ def test_cpu_folder_never_enters_single_crop_usb_path(tmp_path):
     assert (job.hardware_requested, job.source) == (False, None)
     assert job.argv[job.argv.index("--backend") + 1] == "onnx"
     assert "--cancel-file" in job.argv
-    _, physical = w.make_job(*args, w.NPU, str(tmp_path))
-    assert physical.hardware_requested and "radiation_edge_ai.research_usb_batch" in physical.argv
-    assert "--execute" in physical.argv
+    for model in w.MODELS:
+        if w.NPU not in w.choices(model, w.RESEARCH):
+            continue
+        _, physical = w.make_job(args[0], available, model, w.RESEARCH, w.NPU, str(tmp_path))
+        assert physical.hardware_requested and "radiation_edge_ai.research_usb_batch" in physical.argv
+        assert physical.argv[physical.argv.index("--model") + 1] == model
+        assert "--execute" in physical.argv
     for model in (w.NASA, w.RESNET16, w.DNAI):
         _, job = w.make_job(tmp_path / "source", available, model, w.RESEARCH, w.ONNX, str(tmp_path))
         assert "radiation_edge_ai.research_assay_batch" in job.argv and not job.hardware_requested
@@ -79,6 +84,69 @@ def test_discovery_respects_explicit_missing_plus_and_never_infers(tmp_path, mon
     assert found["device"]["state"] == "PLUS runtime missing"
     assert found["runtimes"]["nasa"] == str(Path(sys.executable).resolve())
     assert all(a["state"] == "missing" for a in found["artifacts"][w.SPOT].values())
+
+
+def test_research_usb_readiness_uses_selected_route_files(tmp_path, monkeypatch):
+    for var, _ in w.RUNTIMES.values():
+        monkeypatch.setenv(var, sys.executable)
+    found = w.discover(tmp_path)
+    spot_files = found["spot_usb_files"]
+    for model, reference in ((w.DNAI, "physical_replay"), (w.SPOT, None)):
+        entries = found["artifacts"][model]
+        required = [tmp_path / entries["nef"]["path"]]
+        if reference:
+            required.append(tmp_path / entries[reference]["path"])
+        else:
+            required += [Path(p) for p in spot_files.values()]
+        problems = w.research_usb_issues(found, model)
+        assert len(problems) == len(required)
+        assert all(any(str(p) in msg for msg in problems) for p in required)
+        for p in required:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.touch()
+        assert w.research_usb_issues(found, model) == []
+    found["device"]["state"] = "unavailable"
+    found["runtimes"]["plus"] = None
+    messages = " ".join(w.research_usb_issues(found, w.DNAI))
+    assert "RADEDGE_KL720_PYTHON" in messages and "Refresh discovery" in messages
+
+
+def test_physical_timing_boundaries_use_authenticated_worker(tmp_path):
+    transport = tmp_path / "transport" / "receipt.json"
+    transport.parent.mkdir()
+    transport.write_text(json.dumps({"rows": [{"send_receive_ms": 3.1}, {"send_receive_ms": 4.2}],
+                                     "model_uploads": 1, "submitted": 3, "load_ms": 100,
+                                     "plus_import_ms": 10}))
+    receipt = {"transport_receipt_sha256": w.sha256(transport), "elapsed_host_to_files_ms": 170}
+    launcher = {"started_utc":"2026-12-02T08:00:00+09:00", "finished_utc":"2026-12-02T08:00:00.210+09:00"}
+    assert "cold launch" not in physical_timings(tmp_path, receipt, launcher=launcher)
+    receipt["host_entry_utc"] = "2026-12-01T23:00:00.015+00:00"
+    text = physical_timings(tmp_path, receipt, launcher=launcher)
+    assert "cold launch to host batch entry 15.0 ms" in text
+    assert "submitted 3" in text and "verified replies 2" in text
+    assert "USB send/receive for verified replies 7.3 ms" in text and "model upload 100.0 ms" in text
+    assert "host elapsed before final receipt 170.0 ms" in text and "launch through process exit 210.0 ms" in text
+    assert "device connection" not in text
+    transport.write_text("{}")
+    with pytest.raises(ValueError, match="timing receipt"):
+        physical_timings(tmp_path, receipt)
+
+
+def test_upload_only_failure_has_no_exchange_measurement(tmp_path):
+    transport = tmp_path / "transport" / "receipt.json"
+    transport.parent.mkdir()
+    transport.write_text(json.dumps({"model_uploads": 1, "load_ms": 132.5, "rows": [], "status": "failed"}))
+    receipt = {"schema": "research_usb_measurements_v1", "status": "failed",
+               "physical_execution": False, "submitted": 0,
+               "transport_receipt_sha256": w.sha256(transport)}
+    (tmp_path / "receipt.json").write_text(json.dumps(receipt))
+    view = Mock()
+    view.table.get_children.return_value = ()
+    Workspace.review(view, tmp_path)
+    view.error.assert_not_called()
+    text = view.timing.configure.call_args.kwargs["text"]
+    assert "model uploads 1" in text and "model upload 132.5 ms" in text
+    assert "submitted 0" in text and "verified replies 0" in text and "USB send/receive" not in text
 
 
 def test_resnet_physical_requires_authenticated_smoke(tmp_path, monkeypatch):

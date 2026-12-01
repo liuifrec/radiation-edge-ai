@@ -28,11 +28,12 @@ MODELS = {
     RESNET16: ("ResNet18 INT16", "53BP1 burden", "48 training witnesses"),
 }
 INPUT_SCOPE = {
-    NASA: "Paired FITC and DAPI projected nucleus crops in an acquisition CSV or folder. Prepared NASA assay JSON is also supported. CPU runs R1 FP32 and reports sample means.",
-    DNAI: "1024 × 1024 RGB fields at 0.26 µm/pixel. Select an acquisition CSV or folder. CPU runs the FP512 comparator over nine 512-pixel windows per field.",
-    SPOT: "Grayscale TIFF or NPY, 113–128 pixels on each axis. Choose an image, folder or CSV with optional target nucleus labels. The USB research batch uses one model upload and awaits a live trial.",
-    RESNET16: "Paired FITC and DAPI projected nucleus crops in an acquisition CSV or folder. CPU runs the original female-fold FP32 graph and reports sample means.",
+    NASA: "Paired FITC/DAPI nucleus crops, up to 256 × 256 pixels. Select channels, an acquisition folder or CSV. Results include per-nucleus burden and sample means. Prepared R1 assay JSON runs on CPU.",
+    DNAI: "1024 × 1024 RGB fields acquired at 0.26 µm/pixel. Select channels, an acquisition folder or CSV with the measured scale. Results include tract overlays, valid fiber counts and per-fiber measurements.",
+    SPOT: "Grayscale TIFF or NPY crops, 113–128 pixels on each axis. Choose an image, folder or CSV. A mask and target label in the CSV enable target-nucleus counts. Each crop returns spot coordinates, a count and an overlay.",
+    RESNET16: "Paired FITC/DAPI nucleus crops, up to 256 × 256 pixels. Select channels, an acquisition folder or CSV. Results include per-nucleus burden and sample means.",
 }
+MODEL_RUNTIME = {NASA: "nasa", DNAI: "dnai", SPOT: "spotiflow", RESNET16: "nasa"}
 RUNTIMES = {
     "nasa": ("RADEDGE_NASA_PYTHON", "envs/nasa39/Scripts/python.exe"),
     "dnai": ("RADEDGE_DNAI_PYTHON", "envs/dnai311/Scripts/python.exe"),
@@ -81,6 +82,9 @@ def discover(data_root, scan=False):
             candidates = [configured]
         paths[kind] = next((str(Path(p).expanduser().resolve()) for p in candidates if p and Path(p).expanduser().is_file()), None)
     assets = {m: report(m, data_root)["models"][0]["artifacts"] for m in MODELS}
+    spot = model_record("spotiflow/general", variant="full_int16_transport")["artifacts"]
+    # These two files support research USB independently of the archival panel outputs.
+    spot_files = {key: str(data_root / spot[key]["path"]) for key in ("physical_smoke", "thresholds.yaml")}
     device = {"state": "unchecked", "details": ""}
     if scan and paths["plus"]:
         try:
@@ -93,7 +97,30 @@ def discover(data_root, scan=False):
     elif scan:
         device["state"] = "PLUS runtime missing"
     return {"data_root": str(data_root), "runtimes": paths, "artifacts": assets, "device": device,
-            "port": saved.kl720_port, "timeout_ms": saved.kl720_timeout_ms}
+            "spot_usb_files": spot_files, "port": saved.kl720_port, "timeout_ms": saved.kl720_timeout_ms}
+
+
+def research_usb_issues(inventory, model):
+    """Report missing prerequisites for the selected research route before loading a model."""
+    issues = []
+    for runtime in (MODEL_RUNTIME[model], "plus"):
+        if not inventory["runtimes"][runtime]:
+            issues.append(f"Set {RUNTIMES[runtime][0]} to the installed {runtime} Python executable.")
+    entries = inventory["artifacts"][model]
+    files = {"model NEF": Path(inventory["data_root"]) / entries["nef"]["path"]}
+    if model == DNAI:
+        files["DNAi device reference"] = Path(inventory["data_root"]) / entries["physical_replay"]["path"]
+    else:
+        files["device reference"] = Path(inventory["spot_usb_files"]["physical_smoke"])
+    if model == SPOT:
+        files["Spotiflow spot threshold"] = Path(inventory["spot_usb_files"]["thresholds.yaml"])
+    issues.extend(f"Missing {name} at {path}." for name, path in files.items() if not path.is_file())
+    state = inventory["device"]["state"]
+    if state == "unavailable":
+        issues.append("Connect the registered KL720 and select Refresh discovery.")
+    elif state == "scan failed":
+        issues.append("USB discovery failed. Inspect Runtime and log, then select Refresh discovery.")
+    return issues
 
 
 def choices(model, mode):
@@ -196,7 +223,7 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
     root = Path(inventory["data_root"]).resolve()
     outside_repository(root, Path(repo).resolve())
     paths = inventory["runtimes"]
-    kind = {NASA: "nasa", DNAI: "dnai", SPOT: "spotiflow", RESNET16: "nasa"}[model]
+    kind = MODEL_RUNTIME[model]
     settings = Settings(sys.executable, str(root), paths[kind] or "", paths["plus"] or "",
                         inventory["port"], inventory["timeout_ms"])
     if mode == FROZEN and source:

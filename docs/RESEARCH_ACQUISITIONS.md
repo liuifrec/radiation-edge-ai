@@ -7,11 +7,11 @@ Open **Research inputs**, select a model and choose a backend. **Select channels
 | NASA R1 v2 | Corresponding FITC/DAPI 2D projected nucleus crops up to 256 × 256 | Registered R1 FP32 ONNX | Resident R1 NEF batch with signed 8-bit input |
 | Female-fold ResNet18 | Same crops and normalized channel order | Original FP32 ONNX counterpart | Resident full-neural INT16 NEF with 16-bit public transport |
 | Spotiflow general | One grayscale TIFF/NPY crop, 113–128 pixels per axis, or a collection CSV | Released PyTorch or registered ONNX | Resident two-head full-INT16 transport NEF |
-| DNAi v3 | One or more 1024 × 1024 RGB fields declared at 0.26 µm/pixel | Registered FP512 graph, nine overlapping windows and upstream reconstruction | Historical frozen fields only |
+| DNAi v3 | One or more 1024 × 1024 RGB fields declared at 0.26 µm/pixel | Registered FP512 graph and upstream reconstruction | Resident v3 INT8 NEF, nine overlapping 512 × 512 windows per field |
 
-The acquisition USB adapters have device-free tests. New physical batch execution requires separate operator approval. Frozen replay and archived result review remain independently selectable. ResNet CPU results report its FP32 counterpart. Per-nucleus values from either burden model measure latent burden. Aggregate by sample for biological interpretation. DNAi exports tract classes, valid fiber counts and calibrated morphology. Spotiflow exports detected points, crop counts and target counts when a labelled nucleus mask is supplied.
+The application asks for confirmation before uploading the selected NEF and running the batch. Frozen replay and archived result review remain independently selectable. ResNet CPU results report its FP32 counterpart. Per-nucleus values from either burden model measure latent burden. Aggregate by sample for biological interpretation. DNAi exports tract classes, valid fiber counts and calibrated morphology. Spotiflow exports detected points, crop counts and target counts when a labelled nucleus mask is supplied.
 
-The December 1 qualification and timing trials used the same eight paired NASA training crops for R1 and ResNet18. Both passed. The integrated Spotiflow route stopped before its first inference, and the corrected descriptor comparison awaits physical verification. [Results, measurement boundaries and receipt hashes](RESEARCH_ACQUISITION_RESULTS_20261201.md)
+The December 1 qualification and timing trials used the same eight paired NASA training crops for R1 and ResNet18. Each matched its deployed reference. The December 2 work below followed up the first integrated Spotiflow attempt and added ordinary RGB fields for DNAi v3. [Matched NASA timing trials and endpoints](RESEARCH_ACQUISITION_RESULTS_20261201.md)
 
 ## Acquisition manifest
 
@@ -62,7 +62,87 @@ Run the host adapter in the selected assay runtime. It authenticates the NEF, pr
 & D:\radiation-edge-ai-data\envs\nasa39\Scripts\python.exe -m radiation_edge_ai.research_usb_batch --model "nasa-resnet18-female@neural16" --input D:\samples\acquisitions.csv --data-root D:\radiation-edge-ai-data --out D:\radiation-edge-ai-data\research_runs\wellA_usb_preflight --plus-python C:\Users\yul03\venvs\kneron720\Scripts\python.exe
 ~~~
 
-After approval, use a **fresh output directory** and explicitly add `--execute` to submit a physical batch. The resident worker binds the registered device, firmware, DLL, NEF and shape contracts, loads one model, and checks the inference number and response descriptors per input. A failure stops the batch and preserves the raw received evidence. USB and host-to-files timing are recorded separately. Compare historical captured packets without opening USB with `scripts/audit_research_usb_inputs.py` and an authenticated engineering-panel acquisition plan.
+For a physical batch, select a **fresh output directory** and explicitly add `--execute`. The resident worker binds the registered device, firmware, DLL, NEF and shape contracts, loads one model, and checks the inference number and response descriptors per input. A failure stops the batch and preserves the raw received evidence. USB and host-to-files timing are recorded separately. Compare historical captured packets without opening USB with `scripts/audit_research_usb_inputs.py` and an authenticated engineering-panel acquisition plan.
+
+### Run a registered example through the application
+
+From the reviewed checkout, start the workspace and choose the row below. Example paths are relative to `D:\radiation-edge-ai-data` on the configured workstation. Use **Research inputs**, **KL720 USB**, select the indicated CSV and choose **Run assay**. You can supply another CSV that meets the same input contract.
+
+```powershell
+.\scripts\windows\start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data
+```
+
+| Pipeline selection | Example acquisition manifest | Result to inspect in Measurements |
+| --- | --- | --- |
+| NASA R1 v2 | `scratch/lssr_methods_20261201_rc01/r1.csv` | Per-nucleus latent burden and sample means |
+| ResNet18 INT16 | `scratch/lssr_methods_20261201_rc01/resnet.csv` | Female-fold per-nucleus latent burden and sample means |
+| Spotiflow general | `scratch/local_kl720_application_20261202_r01/spot_inputs/panel.csv` | Whole-crop and masked target counts, point overlay, and the case's `points.csv` |
+| DNAi v3 | `scratch/local_kl720_application_20261202_r01/dnai_inputs/registered_panel.csv` | Valid fiber counts and tract overlays, with per-fiber lengths and ratios in the case's `fibers.csv` |
+
+The output path appears in the confirmation before upload. After the run, **Show export files** opens that directory under `research_runs`. Reopen it with **Open result folder…**. The historical November 20 Spotiflow launcher is used only for its frozen reference panel.
+
+## December 2 ordinary-input KL720 runs
+
+Five fresh batches completed on the registered Windows KL720 with **five NEF uploads and 93 verified inferences**. The Spotiflow and DNAi preflights checked all 47 crops and 27 windows respectively with zero uploads. The device retained one model across each batch. The operator launched both registered panels from **Research inputs** and opened the measurement table and selected overlay in **Measurements**.
+
+| Batch | Uploads | Submitted / verified | Measured endpoint |
+| --- | ---: | ---: | --- |
+| Spotiflow smoke, `BPSR1V2D_02983` | 1 | 1 / 1 | 25 whole-crop spots, 15 in the target nucleus |
+| Spotiflow panel, 47 registered NASA training crops | 1 | 47 / 47 | 728 whole-crop spots, 232 in target nuclei. All 3,080,192 signed output words matched the original device outputs. Maximum coordinate difference was 0 pixels |
+| DNAi smoke, `1__tile_4` | 1 | 9 / 9 | 12 valid fibers and all nine registered window outputs reproduced |
+| DNAi panel, three registered public fields | 1 | 27 / 27 | 12, 13 and 10 valid fibers in manifest order. All 27 window outputs, three stitched probability arrays, three class maps and 35 valid fiber measurements matched the registered physical outputs |
+| DNAi training field, `train_V0_1135` | 1 | 9 / 9 | 11 valid fibers on KL720 and 11 on FP512 CPU. All 11 paired at bounding-box IoU ≥ 0.5. The class maps differed at 845 of 1,048,576 pixels. Foreground Dice was 0.962875 and mean absolute paired total-length difference was 0.81036 µm |
+
+The Spotiflow panel tested deployment fidelity using the original masks, target labels and reference point coordinates. Its native NASA bag MAE remains 11.724 foci per nucleus. The DNAi examples are original 1024 × 1024 RGB fields from the authors’ public deposit. The training field previously contributed a calibration crop. Its full-field measurements compare two implementations on shared image bytes. The declared 0.26 µm/pixel reproduces the project's length convention. Independent microscopy calibration and human-reference accuracy require separate evidence. [Spotiflow scientific scope](PROGRESS_EVIDENCE_20261124.md#e05-pretrained-native-screen) · [DNAi source dataset](https://zenodo.org/records/18868353)
+
+| Windows panel, seconds per batch | PLUS import | Connect and verify | NEF upload | Sum of verified USB exchanges | Host batch through export, before final receipt | Launcher start through process exit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 47 Spotiflow crops | 0.068 | 0.343 | 1.753 | 2.703 | 14.116 | 15.271 |
+| 3 DNAi fields, 27 windows | 0.062 | 0.298 | 1.421 | 3.050 | 38.816 | 91.872 |
+
+Each row is one observed batch. The launcher interval includes interpreter startup and teardown. The host interval includes staging, device work, reconstruction and exports before the final receipt. The component times overlap those intervals.
+
+New receipts record the UTC timestamp when the host enters the batch. Subtract the launcher receipt's `started_utc` from the batch receipt's `host_entry_utc` to measure cold launch separately from PLUS import. A later one-crop offline preflight measured **2.942 s** to batch entry and **0.063 s** for PLUS import, with zero uploads and zero inferences. Its receipts are `campaign/cold_launch_preflight/receipt.json` and `desktop_jobs/20261201T234500Z_feb637488814/launcher_receipt.json`. The two earlier physical panels predate this timestamp. Their historical startup proxy, launcher start to NTFS creation of the output directory, was 0.523 s for Spotiflow and 2.515 s for DNAi.
+
+### Open or verify the saved outputs
+
+On the measured workstation set `$data = 'D:\radiation-edge-ai-data'`. Paths beginning with `campaign/` below are relative to `$data/scratch/local_kl720_application_20261202_r01/`. Other paths are relative to `$data/`.
+
+| Output directory or verification report | SHA256 of `receipt.json` in the directory, or of the named report |
+| --- | --- |
+| Spotiflow smoke, `campaign/spot_smoke` | `1403754bb8c85c5bc059751aa14fc8474749943b96274e7c476bbaf005055d58` |
+| Spotiflow application panel, `research_runs/1932a5de73e54eed9435ea3606eade43` | `2ff85e133d793ed940087e7d6acdb3eca443a9bd4e65f45ff900eecdca8f8257` |
+| Spotiflow scorer, `campaign/spot_panel_pass.json` | `107721fa5782ee3b772ff1c0e735b704438e3cbda7c6b42e4a0ae35b65156ee6` |
+| DNAi smoke, `campaign/dnai_smoke` | `dc00ee915ce5c6ab7c0d5738421e2a5eec660063395e9cd673be0da6b2423a10` |
+| DNAi application panel, `research_runs/cd7886b0bbc745bbb1f3924b95655278` | `e3be1fdb82503bc0b6570e51837258ae98b0d2bffca859de51d8e93918a6f254` |
+| DNAi registered comparator, `campaign/dnai_inputs/dnai_panel_verified.json` | `5d119eb9105e2edd520a1636c7dfe5e08ed113298fdf25be09ed5f8abacc0d70` |
+| DNAi training-field KL720 output, `campaign/dnai_training_live` | `731421e3926263c6e3bed928ed9e6976653438daff0cee9e1f63e55a77842ebd` |
+| DNAi training-field FP512 output, `campaign/dnai_training_cpu` | `4a3547d8a8564a09eaa90ed8bc8c0f4718e42780ca54ba7b0cd76ace82507b46` |
+| DNAi training-field comparator, `campaign/dnai_inputs/dnai_training_verified.json` | `80744a867ba830a45770f6bcc2fbc2e8860aabbac81a51418d5932f499574932` |
+
+The `receipt.json` in each physical output directory binds `transport/receipt.json` by SHA256. Open `measurements.csv` or `case-00000/overlay.png` directly, or use **Measurements → Open result folder…**. Each Spotiflow case includes `points.csv` and `heads.npy`. Each DNAi case includes `classes.png`, `fibers.csv`, `windows.json`, `probabilities.npy` and a `logits/` directory. The launcher timings for the Spotiflow and DNAi panels are in `desktop_jobs/20261201T233742Z_0f12edaf4710/launcher_receipt.json` and `desktop_jobs/20261201T234057Z_291548e74b66/launcher_receipt.json`, respectively.
+
+### Run the offline packet and endpoint checks
+
+From the repository root on the configured workstation, use the registered PLUS interpreter to decode the Spotiflow packets and the DNAi environment to verify the fiber outputs. The five checks below read the original experiment directories and write fresh reports in the Windows temporary directory. The campaign inventory is `campaign/campaign_index.json` (SHA256 `c3de79de9264bd0bfc9d8963fff19b24344dfb2c21d1a84965ef919bfba8084f`).
+
+```powershell
+$data = 'D:\radiation-edge-ai-data'
+$campaign = Join-Path $data 'scratch\local_kl720_application_20261202_r01'
+$plus = Join-Path $env:USERPROFILE 'venvs\kneron720\Scripts\python.exe'
+$dnai = Join-Path $data 'envs\dnai311\Scripts\python.exe'
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+$reports = Join-Path ([IO.Path]::GetTempPath()) ("radedge-verify-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $reports | Out-Null
+
+& $plus -B .\scripts\analysis\check_spotiflow_research_kl720.py --stage smoke --data-root $data --run "$campaign\spot_smoke" --out "$reports\spot-smoke.json"
+& $plus -B .\scripts\analysis\check_spotiflow_research_kl720.py --stage panel --data-root $data --run "$data\research_runs\1932a5de73e54eed9435ea3606eade43" --out "$reports\spot-panel.json"
+
+& $dnai -B .\scripts\analysis\check_dnai_research_kl720.py --stage smoke --data-root $data --input "$campaign\dnai_inputs\registered_smoke.csv" --run "$campaign\dnai_smoke" --out "$reports\dnai-smoke.json"
+& $dnai -B .\scripts\analysis\check_dnai_research_kl720.py --stage panel --data-root $data --input "$campaign\dnai_inputs\registered_panel.csv" --run "$data\research_runs\cd7886b0bbc745bbb1f3924b95655278" --out "$reports\dnai-panel.json"
+& $dnai -B .\scripts\analysis\check_dnai_research_kl720.py --stage field --data-root $data --input "$campaign\dnai_inputs\training_field.csv" --run "$campaign\dnai_training_live" --cpu-run "$campaign\dnai_training_cpu" --out "$reports\dnai-training.json"
+Get-ChildItem -LiteralPath $reports
+```
 
 ## Install and operate from a stable local release
 

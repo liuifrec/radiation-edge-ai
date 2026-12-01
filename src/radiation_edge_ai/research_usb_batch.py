@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 
@@ -10,7 +11,7 @@ import numpy as np
 
 from .audit_utils import sha256_file
 from .hardware import spotiflow
-from .hardware.deployment_catalogue import NASA, RESNET16, SPOT, catalogue
+from .hardware.deployment_catalogue import DNAI, NASA, RESNET16, SPOT, catalogue
 from .hardware.pretrained_infer import read_plane
 from .hardware.pretrained_models import model_record, verified_artifact
 from .research_acquisition import prepare_burden
@@ -24,6 +25,9 @@ def prepare(model, source, base, root):
     items = _plan(source) if model == SPOT else load_acquisitions(source, model)
     nef_rel, digest = catalogue()[model]["artifacts"]["nef"]
     checked(sha256_file(root/nef_rel) == digest, "NEF identity differs")
+    if model == DNAI:
+        from .research_dnai_usb import prepare_fields
+        return prepare_fields(items, base, digest)
     rows = []
     for i, row in enumerate(items):
         tic = perf_counter()
@@ -77,6 +81,9 @@ def export(model, root, out, plan, physical):
         checked(threshold == check["prob_thresh_best"],"Released Spotiflow threshold changed")
     checked(len(physical["rows"]) == len(plan["rows"]) and physical["physical_execution"] is True
             and physical["model_uploads"] == 1 and physical["nef_sha256"] == plan["nef_sha256"], "Incomplete physical batch")
+    if model == DNAI:
+        from .research_dnai_usb import export_fields
+        return export_fields(out, plan, physical)
     for i,(selected,captured) in enumerate(zip(plan["rows"],physical["rows"])):
         tick = perf_counter()
         proxy = CapturedOutput(out/"transport",selected,captured,threshold)
@@ -108,19 +115,24 @@ def export(model, root, out, plan, physical):
 
 
 def run(args):
+    host_entry_utc = datetime.now(timezone.utc).isoformat()
     root, source, out = args.data_root.resolve(strict=True), args.input.resolve(strict=True), args.out.resolve()
     checked(root in out.parents and out != source and source not in out.parents,
             "Choose a fresh result folder under the external root and outside the inputs")
     out.mkdir(parents=True,exist_ok=False)
     state = {"schema":"research_usb_measurements_v1","scope":"new research inputs",
              "engineering_qualification":False,"independent_biological_validation":False,
-             "physical_execution":False,"model":args.model,"backend":"kl720","status":"started"}
+             "physical_execution":False,"model":args.model,"backend":"kl720","status":"started",
+             "host_entry_utc":host_entry_utc}
     start = perf_counter()
     try:
         stage = out/"inputs"
         stage.mkdir()
         plan = prepare(args.model,source,stage,root)
-        state.update(nef_sha256=plan["nef_sha256"], plan_sha256=sha256_file(stage/"plan.json"),total=len(plan["rows"]))
+        state.update(nef_sha256=plan["nef_sha256"], plan_sha256=sha256_file(stage/"plan.json"),
+                     total=len(plan.get("fields", plan["rows"])))
+        if args.model == DNAI:
+            state["total_windows"] = len(plan["rows"])
         command = [str(args.plus_python.resolve(strict=True)),"-B","-u","-m","radiation_edge_ai.research_usb_worker",
                    "--data-root",str(root),"--model",args.model,"--plan",str(stage/"plan.json"),
                    "--plan-sha256",state["plan_sha256"],"--out",str(out/"transport")]
@@ -136,6 +148,9 @@ def run(args):
                 "PLUS worker returned a different plan")
         state.update(transport_receipt_sha256=sha256_file(report), model_uploads=physical["model_uploads"])
         if args.execute:
+            checked(physical["status"] == "complete" and physical["submitted"] == len(plan["rows"]),
+                    "Physical transport batch did not finish")
+            state["submitted"] = physical["submitted"]
             state["physical_execution"] = physical["physical_execution"]
             state["items"],state["outputs"] = export(args.model,root,out,plan,physical)
             state.update(status="complete",completed=len(state["items"]),model_load_ms=physical["load_ms"])
@@ -160,7 +175,7 @@ def run(args):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--model",choices=(NASA,RESNET16,SPOT),required=True)
+    p.add_argument("--model",choices=(NASA,RESNET16,SPOT,DNAI),required=True)
     for key in ("input","out","data-root","plus-python"):
         p.add_argument("--"+key,type=Path,required=True)
     p.add_argument("--port",type=int)

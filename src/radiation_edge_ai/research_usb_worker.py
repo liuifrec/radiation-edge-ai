@@ -10,14 +10,17 @@ import numpy as np
 
 from . import _kl720_worker as usb
 from .audit_utils import sha256_file
-from .hardware.deployment_catalogue import NASA, RESNET16, SPOT, catalogue
+from .hardware.deployment_catalogue import DNAI, NASA, RESNET16, SPOT, catalogue
 from .hardware.spotiflow_plus import DLL_SHA
 from .hardware.spotiflow_transport import check_device
 from .nasa_bps import neural16_transport as neural16
 
-MODEL_IDS = {NASA: 32770, RESNET16: 32783, SPOT: 32821}
-INPUT_SHAPES = {NASA: neural16.SHAPE, RESNET16: neural16.SHAPE, SPOT: (1, 1, 128, 128)}
+MODEL_IDS = {NASA: 32770, RESNET16: 32783, SPOT: 32821, DNAI: 32769}
+INPUT_SHAPES = {NASA: neural16.SHAPE, RESNET16: neural16.SHAPE, SPOT: (1, 1, 128, 128), DNAI: (1, 3, 512, 512)}
+FIELD_OFFSETS = [(y, x) for y in (0, 256, 512) for x in (0, 256, 512)]
 SINGLE = (1, 1, 1, 1)
+# Registered v3 replay, raw_receive_buffers/00_00_1__tile_4.bin.
+DNAI_OUTPUT_QUANTIZATION = (0, 1.0214648246765137)
 
 
 def checked(value, message):
@@ -31,7 +34,7 @@ def tensor(path, expected, model):
     from io import BytesIO
     x = np.load(BytesIO(blob), allow_pickle=False)
     checked(x.shape == INPUT_SHAPES[model] and x.dtype == np.float32 and np.isfinite(x).all(), "Invalid neural input")
-    if model != SPOT:
+    if model in (NASA, RESNET16):
         checked(x.min() >= 0 and x.max() <= 1 and not np.any(x[0, 2]), "Expected FITC/DAPI and zero channel")
     return x
 
@@ -46,6 +49,13 @@ def checked_plan(root, path, expected, request):
     checked(hashlib.sha256(nef).hexdigest() == plan["nef_sha256"] == digest, "Unregistered NEF")
     rows = plan["rows"]
     checked(bool(rows) and len({r["item_id"] for r in rows}) == len(rows), "Empty or duplicate USB inputs")
+    if request == DNAI:
+        fields = plan["fields"]
+        checked(len(fields) * len(FIELD_OFFSETS) == len(rows), "Incomplete DNAi field window membership")
+        for i, row in enumerate(rows):
+            f, w = divmod(i, len(FIELD_OFFSETS))
+            checked((row["field_index"], row["window_index"], row["field_id"], row["y"], row["x"]) ==
+                    (f, w, fields[f]["input"]["item_id"], *FIELD_OFFSETS[w]), "Different DNAi window origins or order")
     for index, item in enumerate(rows):
         checked(item["tensor"] == f"input-{index:05d}.npy", "Unexpected tensor path or sequence")
         tensor(path.parent/item["tensor"], item["tensor_sha256"], request)
@@ -74,10 +84,10 @@ def loaded_contract(kp, model, selected, spot_smoke, descriptors=None):
     node, = model.input_nodes
     checked(usb.descriptor_shape(node) == INPUT_SHAPES[selected], "Loaded input geometry differs")
     layouts = kp.ModelTensorDataLayout
-    expected_layout = (layouts.KP_MODEL_TENSOR_DATA_LAYOUT_4W4C8B if selected == NASA else
+    expected_layout = (layouts.KP_MODEL_TENSOR_DATA_LAYOUT_4W4C8B if selected in (NASA, DNAI) else
                        layouts.KP_MODEL_TENSOR_DATA_LAYOUT_1W16C8BHL)
     checked(node.data_layout == expected_layout, "Unexpected input layout")
-    radix = {NASA: 7, RESNET16: 15, SPOT: 14}[selected]
+    radix = {NASA: 7, RESNET16: 15, SPOT: 14, DNAI: 5}[selected]
     entries = node.quantization_parameters.v1.quantized_fixed_point_descriptor_list
     checked(len(entries) in ((1, 3) if selected == RESNET16 else (1,))
             and all(x.radix == radix and x.scale.value == 1 for x in entries), "Unexpected input scaling")
@@ -87,6 +97,11 @@ def loaded_contract(kp, model, selected, spot_smoke, descriptors=None):
         checked(int(model.version) == 1 and
                 json.dumps(descriptors, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False),
                 "Spotiflow descriptors differ from the authenticated received model")
+    elif selected == DNAI:
+        out, = model.output_nodes
+        checked(int(model.version) == 0x8B28 and usb.descriptor_shape(out) == INPUT_SHAPES[DNAI]
+                and usb.kl720_quantization(out) == DNAI_OUTPUT_QUANTIZATION,
+                "DNAi v3 version, three-class logit geometry or scaling changed")
     else:
         out, = model.output_nodes
         checked(usb.descriptor_shape(out) == SINGLE, "Expected a single burden scalar")
@@ -101,14 +116,18 @@ def loaded_contract(kp, model, selected, spot_smoke, descriptors=None):
 def decode(kp, response, model_key, outputs):
     values = []
     for j, output in enumerate(outputs):
-        args = j, response, kp.ChannelOrdering.KP_CHANNEL_ORDERING_CHW
+        ordering = (kp.ChannelOrdering.KP_CHANNEL_ORDERING_DEFAULT if model_key == DNAI
+                    else kp.ChannelOrdering.KP_CHANNEL_ORDERING_CHW)
+        args = j, response, ordering
         value = kp.inference.generic_inference_retrieve_float_node(*args).ndarray
+        if model_key == DNAI and value.shape == INPUT_SHAPES[DNAI][1:]:
+            value = value[np.newaxis, ...]
         checked(value.dtype == np.float32 and value.shape == usb.descriptor_shape(output)
                 and np.isfinite(value).all(), "Unexpected PLUS output")
-        if model_key in (RESNET16, SPOT):
+        if model_key in (RESNET16, SPOT, DNAI):
             fixed = kp.inference.generic_inference_retrieve_fixed_node(*args).ndarray
             radix, scale = usb.kl720_quantization(output)
-            checked(fixed.dtype == np.int16 and fixed.shape == value.shape and
+            checked(fixed.dtype == (np.int8 if model_key == DNAI else np.int16) and fixed.shape == value.shape and
                     np.array_equal(value.view(np.uint32), (fixed.astype(np.float32) /
                        np.float32(2**radix*scale)).view(np.uint32)), "PLUS fixed/float retrieval differs")
         values.append(value)
@@ -158,7 +177,12 @@ def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
                              "output": filename, "output_sha256": sha256_file(out/filename),
                              "pack_and_stage_ms": (sent-start)*1000,"send_receive_ms": (done-sent)*1000,
                              "worker_host_ms": (perf_counter()-start)*1000})
-        print(json.dumps({"event":"progress","item_id":item["item_id"],"completed":index+1,"total":len(plan["rows"])}),flush=True)
+        if model_key == DNAI:
+            if item["window_index"] == len(FIELD_OFFSETS) - 1:
+                print(json.dumps({"event":"progress", "item_id":item["field_id"],
+                                  "completed":item["field_index"]+1, "total":len(plan["fields"])}), flush=True)
+        else:
+            print(json.dumps({"event":"progress","item_id":item["item_id"],"completed":index+1,"total":len(plan["rows"])}),flush=True)
 
 
 def run(args):
@@ -172,9 +196,15 @@ def run(args):
     checked(plus_version == "3.2.0" and sha256_file(Path(kp.__file__).parent/"lib/libkplus.dll") == DLL_SHA,
             "Unexpected PLUS version or DLL")
     plus_identity_ms = (perf_counter()-identity_start)*1000
-    from .hardware.pretrained_models import model_record, verified_artifact
-    record = model_record("spotiflow/general", variant="full_int16_transport")
-    smoke = json.loads(verified_artifact(record, "physical_smoke", root).read_bytes())
+    if args.model == DNAI:
+        path, digest = catalogue()[DNAI]["artifacts"]["physical_replay"]
+        archived = (root/path).read_bytes()
+        checked(hashlib.sha256(archived).hexdigest() == digest, "Registered DNAi v3 replay changed")
+        smoke = json.loads(archived)["hardware_summary"]
+    else:
+        from .hardware.pretrained_models import model_record, verified_artifact
+        record = model_record("spotiflow/general", variant="full_int16_transport")
+        smoke = json.loads(verified_artifact(record, "physical_smoke", root).read_bytes())
     kn = int(str(smoke["device"]["kn_number"]), 0)
     firmware = smoke["system_info"]["firmware_version"]
     check_device(smoke["device"], smoke["system_info"], firmware, expected_kn=kn)

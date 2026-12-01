@@ -16,7 +16,7 @@ The panels were sealed before their new physical results were read. The NASA pan
 
 The failed Spotiflow worker compared a live Python dictionary with the JSON representation of the archived descriptor. PLUS uses integer keys in indexed descriptor lists. JSON stores these keys as strings. This difference is sufficient to reject an equivalent descriptor. The failed receipt retains the NEF, device, runtime, model ID and version. It does not record the loaded descriptor values, so other differences in this attempt cannot be excluded.
 
-The release candidate serializes ordinal keys for the comparison, preserves ordered heads and typed values, and records the loaded descriptors before the check. An offline reconstruction in the installed PLUS 3.2.0 runtime reproduced the original mismatch on all three archived descriptors. The corrected comparison matched all three in full. Physical confirmation of the corrected Spotiflow adapter is pending.
+The release candidate serializes ordinal keys for the comparison, preserves ordered heads and typed values, and records the loaded descriptors before the check. An offline reconstruction in the installed PLUS 3.2.0 runtime reproduced the original mismatch on all three archived descriptors. The corrected comparison matched all three in full. The December 2 follow-up subsequently confirmed the corrected adapter with a one-crop smoke and an ordinary 47-crop Windows batch. [Fresh result and receipts](RESEARCH_ACQUISITIONS.md#december-2-ordinary-input-kl720-runs)
 
 ## Wall-clock measurements
 
