@@ -1,12 +1,13 @@
 import json
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from radiation_edge_ai import research_workflow as w
 from radiation_edge_ai.reference_results import checked, measurements
-from radiation_edge_ai.research_desktop import physical_timings
+from radiation_edge_ai.research_desktop import Workspace, physical_timings
 
 
 def inventory(tmp_path):
@@ -114,15 +115,34 @@ def test_physical_timing_boundaries_use_authenticated_worker(tmp_path):
     transport = tmp_path / "transport" / "receipt.json"
     transport.parent.mkdir()
     transport.write_text(json.dumps({"rows": [{"send_receive_ms": 3.1}, {"send_receive_ms": 4.2}],
-                                     "model_uploads": 1, "load_ms": 100, "plus_import_ms": 10}))
+                                     "model_uploads": 1, "submitted": 3, "load_ms": 100,
+                                     "plus_import_ms": 10}))
     receipt = {"transport_receipt_sha256": w.sha256(transport), "elapsed_host_to_files_ms": 170}
     text = physical_timings(tmp_path, receipt, launch_ms=210)
-    assert "total USB send/receive 7.3 ms" in text and "model upload 100.0 ms" in text
-    assert "host batch through export 170.0 ms" in text and "launch through process exit 210.0 ms" in text
+    assert "submitted 3" in text and "verified replies 2" in text
+    assert "USB send/receive for verified replies 7.3 ms" in text and "model upload 100.0 ms" in text
+    assert "host elapsed before final receipt 170.0 ms" in text and "launch through process exit 210.0 ms" in text
     assert "device connection" not in text
     transport.write_text("{}")
     with pytest.raises(ValueError, match="timing receipt"):
         physical_timings(tmp_path, receipt)
+
+
+def test_upload_only_failure_has_no_exchange_measurement(tmp_path):
+    transport = tmp_path / "transport" / "receipt.json"
+    transport.parent.mkdir()
+    transport.write_text(json.dumps({"model_uploads": 1, "load_ms": 132.5, "rows": [], "status": "failed"}))
+    receipt = {"schema": "research_usb_measurements_v1", "status": "failed",
+               "physical_execution": False, "submitted": 0,
+               "transport_receipt_sha256": w.sha256(transport)}
+    (tmp_path / "receipt.json").write_text(json.dumps(receipt))
+    view = Mock()
+    view.table.get_children.return_value = ()
+    Workspace.review(view, tmp_path)
+    view.error.assert_not_called()
+    text = view.timing.configure.call_args.kwargs["text"]
+    assert "model uploads 1" in text and "model upload 132.5 ms" in text
+    assert "submitted 0" in text and "verified replies 0" in text and "USB send/receive" not in text
 
 
 def test_resnet_physical_requires_authenticated_smoke(tmp_path, monkeypatch):

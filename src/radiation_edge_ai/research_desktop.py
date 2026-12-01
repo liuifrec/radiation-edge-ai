@@ -378,7 +378,9 @@ class Workspace:
                         folder / "receipt.json")
             receipt = json.loads(path.read_bytes()) if path.is_file() else {}
             checksums = receipt.get("exports", receipt.get("outputs", {}))
-            if receipt.get("schema") == "research_usb_measurements_v1" and receipt.get("physical_execution"):
+            if (receipt.get("schema") == "research_usb_measurements_v1"
+                    and receipt.get("transport_receipt_sha256")
+                    and receipt.get("status") in ("complete", "failed")):
                 self.timing.configure(text=physical_timings(folder, receipt, launch_ms=launch_ms))
             self.figure_hashes = {}
             for item in receipt.get("items", []):
@@ -507,14 +509,17 @@ class Workspace:
                     self.launcher = value
                     rec = json.loads(value.read_bytes())
                     self.result_dir = job_result_directory(self.job, value, self.data)
+                    elapsed = datetime.fromisoformat(rec["finished_utc"]) - datetime.fromisoformat(rec["started_utc"])
+                    launch_ms = elapsed.total_seconds() * 1000
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
-                        elapsed = datetime.fromisoformat(rec["finished_utc"]) - datetime.fromisoformat(rec["started_utc"])
-                        self.review(self.result_dir, launch_ms=elapsed.total_seconds() * 1000)
+                        self.review(self.result_dir, launch_ms=launch_ms)
                     elif rec["exit_code"] == 130:
                         self.review(self.result_dir)
                         self.status.set("Batch stopped. Select the same inputs and Resume CPU batch.")
                     else:
+                        if self.job.hardware_requested and (self.result_dir / "receipt.json").is_file():
+                            self.review(self.result_dir, launch_ms=launch_ms)
                         reason = rec.get("error") or "See Runtime and log."
                         for receipt in ("transport/receipt.json", "receipt.json"):
                             file = self.result_dir / receipt
@@ -546,14 +551,17 @@ def physical_timings(folder, receipt, *, launch_ms=None):
         raise ValueError("The USB timing receipt differs from its recorded hash.")
     worker = json.loads(path.read_bytes())
     rows = worker["rows"]
+    submitted = worker.get("submitted", receipt.get("submitted"))
     timings = (("PLUS import", worker.get("plus_import_ms")),
                ("device connection and check", worker.get("device_connect_and_identity_ms")),
                ("model upload", worker.get("load_ms")),
-               ("total USB send/receive", sum(r["send_receive_ms"] for r in rows)),
-               ("host batch through export", receipt.get("elapsed_host_to_files_ms")),
+               ("USB send/receive for verified replies", sum(r["send_receive_ms"] for r in rows) if rows else None),
+               ("host elapsed before final receipt", receipt.get("elapsed_host_to_files_ms")),
                ("launch through process exit", launch_ms))
     observed = [f"{name} {value:,.1f} ms" for name, value in timings if value is not None]
-    return " • ".join([f"KL720 • model uploads {worker['model_uploads']} • inferences {len(rows)}", *observed])
+    sent = f"submitted {submitted}" if submitted is not None else "submission count unrecorded"
+    return " • ".join(["KL720", f"model uploads {worker['model_uploads']}", sent,
+                       f"verified replies {len(rows)}", *observed])
 
 
 def subprocess_command(argv):
