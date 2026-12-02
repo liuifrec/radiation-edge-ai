@@ -14,6 +14,7 @@ from .hardware.deployment_catalogue import (
     DNAI, FROZEN_BACKENDS, NASA, RESEARCH_BACKENDS, RESNET16, SPOT, catalogue, report,
 )
 from .hardware.pretrained_models import model_record
+from .research_preferences import load_preferences
 
 FROZEN = "Frozen reference"
 RESEARCH = "Research inputs"
@@ -64,14 +65,25 @@ def discover(data_root, scan=False):
     """Enumerate registered artifacts. Optional USB discovery only enumerates descriptors."""
     data_root = Path(data_root).expanduser().resolve()
     paths = {}
+    preferences, warning = load_preferences(data_root)
+    warnings = [warning] if warning else []
+    runtime_sources = {}
     defaults = Settings(data_root=str(data_root))
     settings_file = data_root / "config/desktop.json"
-    saved = Settings.load(settings_file) if settings_file.is_file() else defaults
+    try:
+        saved = Settings.load(settings_file) if settings_file.is_file() else defaults
+    except (OSError, ValueError, TypeError) as exc:
+        saved = defaults
+        warnings.append(f"Could not load legacy desktop settings at {settings_file}: {exc}")
     for kind, (variable, relative) in RUNTIMES.items():
         fallback = data_root / relative if relative else Path.home() / "venvs/kneron720/Scripts/python.exe"
-        configured = os.environ.get(variable)
-        if kind == "plus":
-            configured = configured or saved.kl720_python
+        environment = os.environ.get(variable)
+        configured = environment or preferences["runtimes"].get(kind)
+        runtime_sources[kind] = (f"Environment: {variable}" if environment else
+                                 "Workspace Settings" if configured else "Automatic discovery")
+        if kind == "plus" and not configured and saved.kl720_python:
+            configured = saved.kl720_python
+            runtime_sources[kind] = "Legacy desktop settings (config/desktop.json)"
         candidates = [fallback]
         desktop_env = data_root / "envs/research-workspace"
         if kind == "spotiflow" and (desktop_env / "spotiflow-runtime.txt").is_file():
@@ -97,7 +109,8 @@ def discover(data_root, scan=False):
     elif scan:
         device["state"] = "PLUS runtime missing"
     return {"data_root": str(data_root), "runtimes": paths, "artifacts": assets, "device": device,
-            "spot_usb_files": spot_files, "port": saved.kl720_port, "timeout_ms": saved.kl720_timeout_ms}
+            "spot_usb_files": spot_files, "port": saved.kl720_port, "timeout_ms": saved.kl720_timeout_ms,
+            "runtime_sources": runtime_sources, "warnings": warnings}
 
 
 def research_usb_issues(inventory, model):
@@ -105,7 +118,7 @@ def research_usb_issues(inventory, model):
     issues = []
     for runtime in (MODEL_RUNTIME[model], "plus"):
         if not inventory["runtimes"][runtime]:
-            issues.append(f"Set {RUNTIMES[runtime][0]} to the installed {runtime} Python executable.")
+            issues.append(f"Choose the installed {runtime} Python in Settings, or set {RUNTIMES[runtime][0]}.")
     entries = inventory["artifacts"][model]
     files = {"model NEF": Path(inventory["data_root"]) / entries["nef"]["path"]}
     if model == DNAI:
