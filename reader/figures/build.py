@@ -572,7 +572,7 @@ def performance():
     ax.grid(axis="y", alpha=0.15)
     ax.set(
         xticks=range(5),
-        xticklabels=[l for _, _, l in designs],
+        xticklabels=[label for _, _, label in designs],
         xlim=(-0.5, 4.5),
         ylabel="Within-session median latency (s)",
         title="C   Paced Spotiflow inference and concurrent TIFF previews",
