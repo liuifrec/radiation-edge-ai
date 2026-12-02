@@ -93,6 +93,8 @@ def verify_trace(folder, plan, plan_sha, backend, mode, compared):
         product = group / "product"
         frames = [plan["frames"][i] for i in ordinals]
         require(file_hash(group / "audit.json") == groups[group_index] and audit["group"] == group_index
+                and file_hash(group / "launch.json") == audit["launch_sha256"]
+                and launch["command"][0] == plan["routes"][frames[0]["route"]]["python"]
                 and file_hash(product / "receipt.json") == audit["receipt_sha256"]
                 and file_hash(product / "events.jsonl") == audit["event_journal_sha256"], "Group receipt chain differs")
         require(launch["returncode"] == 0 and launch["start_ns"] >= max(arrivals[f["id"]]["ready_ns"] for f in frames)
