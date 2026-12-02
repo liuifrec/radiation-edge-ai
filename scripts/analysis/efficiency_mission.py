@@ -18,6 +18,7 @@ from radiation_edge_ai.efficiency_event_clock import clock_ns
 from radiation_edge_ai.efficiency_reference import channels, checked, load_reference
 from radiation_edge_ai.hardware.deployment_catalogue import NASA, SPOT
 from radiation_edge_ai.research_batch import _json
+from radiation_edge_ai.research_workflow import MODEL_RUNTIME, discover
 
 
 SCRIPT = Path(__file__).resolve()
@@ -50,6 +51,7 @@ def freeze(args):
     index_file = below(root,args.refs_dir/"index.json")
     checked(sha256_file(index_file) == args.index_sha256, "Campaign index changed")
     index = read(index_file)
+    registered = discover(root, scan=False)["runtimes"]
     inputs, routes = {}, {}
     for name, model in ROUTES.items():
         entry = index[name]
@@ -64,7 +66,10 @@ def freeze(args):
                 checked(sha256_file(path) == row[key+"_sha256"],"Mission source image changed")
                 row[key] = str(path)
         inputs[name] = rows
-        routes[name] = {"model":model, "manifest_sha256":entry["panel_sha256"],"references":{}}
+        executable = registered[MODEL_RUNTIME[model]]
+        checked(bool(executable), f"Missing registered scientific environment for {name}")
+        routes[name] = {"model":model, "manifest_sha256":entry["panel_sha256"],"references":{},
+                        "python":executable, "python_sha256":sha256_file(Path(executable))}
         for backend in ("cpu","kl720"):
             path = below(root,args.refs_dir/f"{name}_{backend}.json")
             load_reference(path,entry[backend],model,backend)
@@ -129,6 +134,9 @@ def audit_group(root, out, plan, backend, g):
     group_dir = out/f"group-{g:02d}"
     product = group_dir/"product"
     receipt = read(product/"receipt.json")
+    launch = read(group_dir/"launch.json")
+    checked(launch["returncode"] == 0 and launch["command"][0] == plan["routes"][route]["python"],
+            "Incorrect scientific runtime in recorded mission launch")
     spec = plan["routes"][route]["references"][backend]
     journal = load_reference(root/spec["path"],spec["sha256"],ROUTES[route],backend)
     checked(receipt["status"]=="complete" and receipt["completed"]==len(ids) and receipt["backend"]==backend
@@ -178,7 +186,7 @@ def audit_group(root, out, plan, backend, g):
     return {"group":g,"model":ROUTES[route],"model_loads":1,"model_uploads":attempt["model_uploads"],
             "runtime_initialization_ms":attempt["initialization_ms"],"plus_model_upload_ms":attempt["identity"].get("load_ms"),
             "resident_start_resources":attempt["resident_start_resources"],"resident_end_resources":attempt["resident_end_resources"],
-            "receipt_sha256":sha256_file(product/"receipt.json"),
+            "receipt_sha256":sha256_file(product/"receipt.json"), "launch_sha256":sha256_file(group_dir/"launch.json"),
             "event_journal_sha256":sha256_file(product/"events.jsonl"),"events":records}
 
 
@@ -209,7 +217,7 @@ def consume(args):
             manifest=group/"source.csv"
             manifest.write_bytes(csv_text([plan["frames"][i]["row"] for i in ids]).encode("utf-8"))
             spec=plan["routes"][route]["references"][args.backend]
-            cmd=[str(args.python),"-B","-u","-m","radiation_edge_ai.efficiency_events","--input",str(manifest),
+            cmd=[plan["routes"][route]["python"],"-B","-u","-m","radiation_edge_ai.efficiency_events","--input",str(manifest),
                  "--input-sha256",sha256_file(manifest),"--data-root",str(root),"--model",ROUTES[route],
                  "--backend",args.backend,"--reference",str(root/spec["path"]),"--reference-sha256",spec["sha256"],
                  "--out",str(group/"product"),"--events",str(len(ids))]
@@ -246,6 +254,8 @@ def context(args):
             and plan["groups"]==[list(x) for _,x in GROUPS]
             and len(plan["frames"])==len(SCHEDULE),"Mission schema or membership differs")
     checked(args.backend!="kl720" or args.execute and args.plus_python,"Physical mission requires explicit execution")
+    for route in plan["routes"].values():
+        checked(sha256_file(Path(route["python"])) == route["python_sha256"], "Mission scientific executable changed")
     return root,out,plan
 
 
@@ -291,8 +301,7 @@ def trace(args):
            "transmission":"simulated packet generation only","status":"started"}
     thread.start()
     cmd=[sys.executable,"-B",str(SCRIPT),"_consume","--data-root",str(root),"--out",str(out),
-         "--plan",str(args.plan.resolve()),"--plan-sha256",args.plan_sha256,"--backend",args.backend,
-         "--python",str(args.python)]
+         "--plan",str(args.plan.resolve()),"--plan-sha256",args.plan_sha256,"--backend",args.backend]
     if args.backend=="kl720":
         cmd+=["--plus-python",str(args.plus_python),"--execute"]
         if args.port is not None:
@@ -391,7 +400,6 @@ def main():
                     parser.add_argument(f"--{backend}-{mode}",type=Path,required=True)
             continue
         parser.add_argument("--backend",choices=("cpu","kl720"),required=True)
-        parser.add_argument("--python",type=Path,required=True)
         parser.add_argument("--plus-python",type=Path)
         parser.add_argument("--port",type=int)
         parser.add_argument("--execute",action="store_true")
