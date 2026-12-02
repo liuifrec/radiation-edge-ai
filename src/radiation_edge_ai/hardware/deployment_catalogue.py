@@ -20,6 +20,32 @@ RESEARCH_BACKENDS = {NASA: ("onnx", "kl720"), DNAI: ("onnx", "kl720"),
 FROZEN_BACKENDS = {model: ("archive", "onnx", "kl720") if model == DNAI else ("archive", "kl720")
                    for model in RESEARCH_BACKENDS}
 
+_NASA_IMAGES = "data/nasa_bps_microscopy/r1_v2_development/images/"
+_BURDEN_EXAMPLE = {
+    "label": "Registered training nucleus · BPSR1V2D_01501",
+    "item_id": "BPSR1V2D_01501",
+    "manifest_sha256": "836ef89facd4ce074a114ac274aa62337df716f7929383993f57897ceeb0a6de",
+    "image_folders": {"fitc": _NASA_IMAGES + "fitc", "dapi": _NASA_IMAGES + "dapi"},
+}
+RESEARCH_EXAMPLES = {
+    NASA: {**_BURDEN_EXAMPLE, "manifest": "scratch/lssr_methods_20261201_rc01/r1.csv"},
+    RESNET16: {**_BURDEN_EXAMPLE, "manifest": "scratch/lssr_methods_20261201_rc01/resnet.csv"},
+    SPOT: {
+        "label": "Registered target nucleus · BPSR1V2D_02983",
+        "item_id": "BPSR1V2D_02983",
+        "manifest": "scratch/local_kl720_application_20261202_r01/spot_inputs/smoke.csv",
+        "manifest_sha256": "630afe650cd316e455126ec3034b42aa2a5f9b8d979b113ae98f43812fd484c1",
+        "image_folders": {"image": _NASA_IMAGES + "fitc", "mask": _NASA_IMAGES + "mask"},
+    },
+    DNAI: {
+        "label": "Registered RGB fiber field · 1__tile_4",
+        "item_id": "1__tile_4",
+        "manifest": "scratch/local_kl720_application_20261202_r01/dnai_inputs/registered_smoke.csv",
+        "manifest_sha256": "3a816c6a9e4345d5fe7ba3f6cb08faa2f0fb62ba4f2c87b6934649ecaac90b10",
+        "image_folders": {"image": "data/dnai_public_v2/extracted/zenodo/intergrader/images/1"},
+    },
+}
+
 NASA_ROOT = "models/nasa_bps_53bp1/r1_v2_deployment/kneron_nef/"
 DNAI_ROOT = "models/dnai/unet_mobileone_s1/kneron/int8_512_v3_pct100/"
 REFERENCES = {
@@ -130,6 +156,8 @@ def catalogue():
         raise ValueError("Every physical reference needs a scoped assay and performance record")
     for key, profile in profiles.items():
         rows[key].update(profile)
+        if key in RESEARCH_EXAMPLES:
+            rows[key]["research_example"] = RESEARCH_EXAMPLES[key]
     return rows
 
 

@@ -14,6 +14,7 @@ from .hardware.deployment_catalogue import (
     DNAI, FROZEN_BACKENDS, NASA, RESEARCH_BACKENDS, RESNET16, SPOT, catalogue, report,
 )
 from .hardware.pretrained_models import model_record
+from .research_examples import example_path, prepare_example
 from .research_preferences import load_preferences
 
 FROZEN = "Frozen reference"
@@ -241,6 +242,8 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
                         inventory["port"], inventory["timeout_ms"])
     if mode == FROZEN and source:
         raise ValueError("Frozen replay takes its inputs from the registered evidence.")
+    if mode == RESEARCH and source and Path(source).absolute() == example_path(root, model):
+        source = str(prepare_example(root, model))
     prepared = mode == RESEARCH and model == NASA and Path(source).suffix.lower() == ".json"
     if resume and (mode != RESEARCH or backend not in (ONNX, TORCH) or prepared):
         raise ValueError("Resume is available for research acquisition CPU batches.")

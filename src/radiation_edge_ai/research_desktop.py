@@ -11,7 +11,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from .desktop_runtime import outside_repository, sha256
-from .hardware.deployment_catalogue import NASA, SPOT, catalogue
+from .hardware.deployment_catalogue import NASA, RESEARCH_EXAMPLES, SPOT, catalogue
+from .research_examples import example_path, prepare_example
 from .research_preferences import (
     checked_runtime_paths, load_preferences, preferences_path, remember_result,
     remember_selection, save_preferences,
@@ -85,9 +86,17 @@ class Workspace:
         ttk.Label(run, textvariable=self.scope, wraplength=760, justify="left").grid(
             row=3, column=0, columnspan=2, pady=12, sticky="w")
         ttk.Label(run, text="Research input").grid(row=4, column=0, sticky="w")
-        self.input_box = ttk.Entry(run, textvariable=self.source)
-        self.input_box.grid(row=4, column=1, sticky="ew", padx=8)
+        inputs = ttk.Frame(run)
+        inputs.grid(row=4, column=1, sticky="ew", padx=8)
+        inputs.columnconfigure(1, weight=1)
+        self.example = tk.StringVar()
+        self.example_box = ttk.Combobox(inputs, textvariable=self.example, state="readonly", width=47)
+        self.example_box.grid(row=0, column=0, sticky="w", padx=(0, 6))
+        self.example_box.bind("<<ComboboxSelected>>", self.choose_example)
+        self.input_box = ttk.Entry(inputs, textvariable=self.source)
+        self.input_box.grid(row=0, column=1, sticky="ew")
         self.input_box.bind("<FocusOut>", lambda _: self.remember_current())
+        self.source.trace_add("write", lambda *_: self.sync_example())
         actions = ttk.Frame(run)
         actions.grid(row=5, column=1, sticky="w", pady=6)
         self.input_buttons = []
@@ -154,6 +163,25 @@ class Workspace:
     def current(self):
         return self.model_ids[self.model.get()]
 
+    def sync_example(self):
+        named = self.source.get() and Path(self.source.get()) == example_path(self.data, self.current)
+        self.example.set(RESEARCH_EXAMPLES[self.current]["label"] if named else "Custom input")
+
+    def choose_example(self, event=None):
+        if self.example.get() == "Custom input":
+            if Path(self.source.get()) == example_path(self.data, self.current):
+                self.source.set("")
+        else:
+            try:
+                path = prepare_example(self.data, self.current)
+            except (ValueError, OSError) as exc:
+                self.sync_example()
+                self.error(str(exc))
+                return
+            self.source.set(str(path))
+            self.status.set(f"Selected {self.example.get()} • {path}")
+        self.remember_current()
+
     def restore_selection(self, model):
         saved = self.preferences["selections"].get(model, {})
         mode = saved.get("mode", RESEARCH)
@@ -214,6 +242,9 @@ class Workspace:
         self.selectors[2].configure(values=values)
         if frozen:
             self.source.set("")
+        self.sync_example()
+        self.example_box.configure(values=("Custom input", RESEARCH_EXAMPLES[self.current]["label"]),
+                                   state="disabled" if frozen or self.busy else "readonly")
         self.input_box.configure(state="disabled" if frozen or self.busy else "normal")
         for b in self.input_buttons:
             b.configure(state="disabled" if frozen or self.busy else "normal")
@@ -422,6 +453,8 @@ class Workspace:
         import numpy as np
         from PIL import Image
         try:
+            if not self.source.get().strip():
+                raise ValueError("Select a registered example or a research image, folder or manifest to preview.")
             path = Path(self.source.get())
             if self.current != SPOT and (path.suffix.lower() == ".csv" or path.is_dir()):
                 from .hardware.deployment_catalogue import DNAI
@@ -442,6 +475,14 @@ class Workspace:
                 self.book.select(self.results_tab)
                 self.status.set(f"{row['item_id']} • sample {row['sample_id']} • source {row['source_id']} • {channels}")
                 return
+            description = ""
+            if self.current == SPOT and (path.suffix.lower() == ".csv" or path.is_dir()):
+                from .research_batch import _plan
+                item = _plan(path.resolve(strict=True))[0]
+                path = Path(item["image"])
+                description = f"{item['item_id']} • {item['source_id']} • {item['channel']}"
+                if item["target_label"] is not None:
+                    description += f" • target label {item['target_label']}"
             if path.suffix.lower() == ".npy":
                 frame = np.load(path, mmap_mode="r", allow_pickle=False)
             elif path.suffix.lower() in (".tif", ".tiff"):
@@ -451,12 +492,18 @@ class Workspace:
                 raise ValueError("Select one grayscale TIFF or NPY to preview.")
             if frame.ndim != 2 or not np.isfinite(frame).all() or not frame.size:
                 raise ValueError("Preview requires a finite two-dimensional image.")
+            if self.current == SPOT:
+                from .hardware.spotiflow import _check_geometry
+                try:
+                    _check_geometry(frame.shape)
+                except ValueError as exc:
+                    raise ValueError("Spotiflow requires a native grayscale crop of 113–128 pixels on each axis.") from exc
             frame = frame.astype("float64")
             lo, hi = np.percentile(frame, [1, 99.8])
             mapped = np.clip((frame - lo) / max(hi - lo, 1e-10), 0, 1)
             self.display(Image.fromarray((255 * mapped).astype("uint8")))
             self.book.select(self.results_tab)
-            self.status.set(f"Input preview • {path.name} • {frame.shape[1]} × {frame.shape[0]} • display percentiles 1–99.8")
+            self.status.set(f"Input preview • {description or path.name} • {frame.shape[1]} × {frame.shape[0]} • display percentiles 1–99.8")
         except Exception as exc:
             self.error(str(exc))
 
