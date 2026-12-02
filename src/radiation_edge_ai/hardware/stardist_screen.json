@@ -68,6 +68,13 @@
     "clean_bie_readout": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_readout_01/readout.json", "731b5d2c3eb24786d7de0e462ed0481ddebd119975390bc7ca8568d853083eff"],
     "clean_bie_readout_launch": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_readout_01/job-6c505dbcd61a/launch.json", "88803269cca69fbfdf9dad51b38fd1ce9f81b7e3c316daca25d3be9186bab74d"],
     "clean_bie_engineering_score": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_score.json", "855e09f36074f51e27181ca9fc34b2501bffd04f814a64c7df77dd8610fd1c21"],
+    "training_precision_readout": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_training_readout_01/readout.json", "e508b0f749214cd8a273b5a3965ef5559bea7d260d4569aa2ebfce6a2c115786"],
+    "training_precision_diagnosis": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_training_precision.json", "8e964054107224afd5a9fc6248f056652392747ba61ac3ff3b0068dac3e40e1e"],
+    "training_internal_metadata": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_internal_metadata_01/metadata.json", "dfdb4d3c9e4c49289c1902ad30602d62d02b3f3cd4bc72fd76056387bf22f760"],
+    "training_internal_mapping": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_internal_capture_02/mapping.json", "13033311674e85d8e182a57be76b572dfc00f85b3109b7f022deffb94ebec6d4"],
+    "training_internal_capture": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_internal_capture_02/launch.json", "387878a5710944bd6df3698cabadc3ec4c326976e85316f1b1e227e8c50089ec"],
+    "training_internal_score": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_internal_score.json", "0d9514f8a7da6bd74fe76959f3cf514eca615b10a1cc94c274ffa6119ecd7121"],
+    "training_stem_intervention": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_stem_intervention.json", "2cefdb036e7d01ea4e9f7d7e313fd108caae3c404aff3c7d6424baf79796ed86"],
     "comparison": [
       "scratch/mission_platform_v2/mnfinder/comparison-02/summary.json",
       "3c76aecf6611233f3ef33dd399dc6683d146eaf6350fbd87e39e55375872b26f"

@@ -137,3 +137,7 @@ artifact backup and a restoration check remain unconfirmed here. See
 - CPU preprocessing and postprocessing are explicit. Report neural CPU
   partitions separately, and distinguish device exchange from complete local
   workflow timing. Higher-precision fixed-point inference is not FP32 inference.
+
+## Candidate deployment results on 2 December 2026
+
+The four established KL720 routes remain the operational set. StarDist reached full-neural placement after an exact fixed-shape replacement for three nearest-neighbor expansions. Its clean default INT8 simulation missed the prespecified numerical and instance limits on the 16-field panel. The resulting reproduction guide records both heads, per-field measurements and investigation of training-only precision. The campaign also tested the other released-model candidates in separate experiments. [StarDist qualification and measurements](STARDIST_KL720_CANDIDATE.md) · [deepBlink experiment](https://github.com/liuifrec/radiation-edge-ai/pull/64) · [MNFinder and other candidate experiments](https://github.com/liuifrec/radiation-edge-ai/pull/63)

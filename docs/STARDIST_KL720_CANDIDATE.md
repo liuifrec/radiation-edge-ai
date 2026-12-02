@@ -91,3 +91,37 @@ The measured source cache is `$campaign\stardist_training_sources_01`. Its `sour
 ```
 
 To resume a partial `readout`, repeat the same command and add `--resume`. For scheduled segments, use a zero-based half-open interval such as `--start 0 --stop 4` followed by `--resume --start 4 --stop 16`. Each completed field binds its input, BIE, two floating-point heads and raw outputs. An interrupted field keeps its attempt directory. The scorer requires all 16 fields and checks the actual vendor-reported precision and BIE file identity.
+
+### Reproduce the training-only precision diagnostic
+
+On the 12 training fields, projecting the input to its INT8 codebook, projecting the two FP32 heads to their output codebooks, and applying both projections each passed the four frozen raw-head limits on every field. Their worst probability errors were 0.04065, 0.00391 and 0.04073, respectively. The actual clean BIE exceeded the peak probability limit on six training fields, across all four acquisition groups, reaching 0.60750. The largest training-field input clipping fraction was zero. These results locate an error beyond the modeled external boundaries. They provide no basis for widening either external representation alone. [Training diagnostic and native quantization descriptors](../src/radiation_edge_ai/hardware/stardist_screen.json)
+
+The training simulator reads the same byte-verified BIE and issues 12 separate inference calls on the calibration fields. The analysis compares the fixed-repeat FP32 graph with the real BIE and with three modeled boundary conditions using the quantization scales stored in the BIE. Run these commands on the measured artifacts, using fresh output paths. [Diagnostic procedure and decision criteria](STARDIST_PRECISION_DIAGNOSIS_V1.md)
+
+```powershell
+$cleanGeneration = "$campaign\stardist_clean12_int8_01"
+$cleanInputs = "$campaign\stardist_ptq_inputs_clean12_01"
+$trainingReadout = "$campaign\stardist_clean12_training_readout_new"
+& $py -B scripts/analysis/stardist_bie.py training-readout $cleanGeneration $cleanInputs $trainingReadout
+& $py -B scripts/analysis/stardist_training_precision.py "$campaign\stardist_repeat_opt_01\optimized.onnx" "$cleanGeneration\stardist_fixed_repeat.bie" $cleanInputs $trainingReadout "$campaign\stardist_training_precision_new.json"
+```
+
+### Trace internal features on four training fields
+
+The topology probe uses the first training field in each acquisition that exceeded the peak probability bound in the preceding training-only report. The pinned vendor SDK exported 60 tensor descriptors. Twenty-one ReLU, fixed-repeat and sigmoid outputs matched the optimized ONNX graph by unique tensor or operator identity and NCHW shape. Actual Kneron dump filenames use the tensor name. Scale metadata uses its mapped operator name. The compact captures preserve signed features and validate them against native dequantized dumps and both prior floating-point BIE heads. [Probe membership and acceptance](STARDIST_LAYER_PROBE_V1.json)
+
+The 84 feature comparisons expose seventeen signed 8-bit and four signed 15-bit intermediate tensors per field. All 21 taps had at least one departure larger than one local quantization step in every field. At the first ReLU this affected 14,859 of 13,107,200 values (0.1134%). The field-level 95th-percentile errors were 0.4895–0.5137 steps. A small tail reached 99.998–188.857 steps. The FP32 source value lay more than one step beyond its representable range at 4,009 of those 14,859 points. The other 10,850 source values were within range. These comparisons use the declared nearest representable input. Actual input words were outside the saved feature set. [Feature score and signed-buffer inventory](../src/radiation_edge_ai/hardware/stardist_screen.json)
+
+The original first-ReLU output fed into the extracted FP32 remainder reproduced both complete heads bitwise on all four training fields. Clipping only that activation to its existing upper range reproduced shifts of +0.442, +0.245, +0.095 and +0.210 at the actual worst probability-error pixel in each field. The BIE shifts at those pixels were +0.453, +0.260, +0.333 and +0.227. Actual signed first-ReLU activations reproduced 96.7%, 97.3%, 28.9% and 92.4% of the corresponding shifts when passed through the same FP32 remainder. This identifies first-layer range clipping as sufficient to exceed the probability limit on three of the four selected training fields. The third acquisition retained a substantial additional residual. [Four-field causal comparison](../src/radiation_edge_ai/hardware/stardist_screen.json)
+
+```powershell
+$optimized = "$campaign\stardist_repeat_opt_01\optimized.onnx"
+$diagnosis = "$campaign\stardist_clean12_training_precision.json"
+$trainingReadout = "$campaign\stardist_clean12_training_readout_01"
+$metadata = "$campaign\stardist_internal_metadata_new"
+$capture = "$campaign\stardist_internal_capture_new"
+& $py -B scripts/analysis/stardist_internal_features.py $cleanGeneration $metadata
+& $py -B scripts/analysis/stardist_internal_features.py capture $optimized $cleanGeneration $cleanInputs $diagnosis $trainingReadout $metadata $capture
+& $py -B scripts/analysis/score_stardist_features.py $optimized $cleanGeneration $cleanInputs $diagnosis $trainingReadout $metadata $capture "$campaign\stardist_internal_score_new.json"
+& $py -B scripts/analysis/score_stardist_features.py intervene $optimized $cleanGeneration $cleanInputs $diagnosis $trainingReadout $metadata $capture "$campaign\stardist_clean12_internal_score.json" "$campaign\stardist_stem_intervention_new.json"
+```
