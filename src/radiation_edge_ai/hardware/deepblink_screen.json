@@ -7,6 +7,9 @@
     "native_cpu": "measured_on_three_gamma_H2AX_sections",
     "onnx_parity": "passed_36864_scalars",
     "kl720_ip": "blocked_two_neural_GlobalAveragePool_nodes_placed_on_CPU",
+    "fixed_pooling_onnx_parity": "passed_36864_scalars",
+    "fixed_pooling_kl720_ip": "supported_no_neural_cpu_nodes",
+    "fixed_pooling_optimized_parity": "passed_36864_scalars",
     "bie_fidelity": "not_run",
     "nef_compilation": "not_run",
     "physical_kl720": "not_run"
@@ -22,6 +25,30 @@
     "transfer_dataset": "https://zenodo.org/records/5549971"
   },
   "artifacts": {
+    "fixed_pooling_placement": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_kl720/vendor.json",
+      "b8181fd5b1788b24bf98c7ac644c714bfd341270db2d78b0be493769011ef9c8"
+    ],
+    "fixed_pooling_optimized": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_kl720/optimized.onnx",
+      "a5a8f7c9cbc967e688118133ef298ed622495d27caab8e7e20b64b16a592de16"
+    ],
+    "fixed_pooling_optimized_parity": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_optimized_fp32/receipt.json",
+      "de8f5516b1f5929a91540536d758d285405b2da3a36c85fc5c25fa700ef2960c"
+    ],
+    "smfish_calibration_and_readout": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_inputs/receipt.json",
+      "42586d94b2b4797712743ec4ad7ab2fb4a4b9475af26e4a4a8b07b083123bdbf"
+    ],
+    "fixed_pooling_onnx": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_fp32/deepblink.onnx",
+      "897879fb3902353fde772a168c405b9747e8070c6d73304a4deafd7e4a69217e"
+    ],
+    "fixed_pooling_parity": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_fp32/receipt.json",
+      "b592d4484b02a0163ffbf90b1a932c6be17a1f455b5b5786ef9fcfcedf053a80"
+    ],
     "weight_record": [
       "scratch/mission_platform_v2/foci/model_record.json",
       "2c05d41aef19f9c3ea04914c479ac73cc5b0a37a810f8f5f011dca9618d1a813"

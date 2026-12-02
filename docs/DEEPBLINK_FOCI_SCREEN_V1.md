@@ -22,3 +22,16 @@ python scripts/compare_deepblink_onnx.py $h5 $native $export
 python scripts/screen_deepblink_vendor.py $native $export $screen
 ```
 
+## Fixed-pooling candidate, 2 December 2026
+
+The two CPU-assigned reductions both receive a 1 × 32 × 256 × 256 tensor. The original graph also contains 128 × 128 global reductions that the toolchain placed on KL720. At each of the two blocked nodes, the fixed-shape candidate first averages disjoint 2 × 2 windows with stride 2, then averages the resulting 128 × 128 plane. Every original pixel contributes with equal weight and the channel and output shapes are preserved. Floating-point accumulation order changes.
+
+The rewritten graph (`897879fb3902353fde772a168c405b9747e8070c6d73304a4deafd7e4a69217e`) passed the original numerical gate against the three archived native sections. All 36,864 probability and coordinate values met their per-value limits. Maximum absolute error was 0.00000417233. Selected-cell counts were 0, 1 and 0 with identical membership. The one predicted coordinate differed by at most 0.000000716 pixels per axis. The three sections had zero annotated reference points.
+
+Use the original native and ONNX directories from the commands above. Each output directory must be new. The placement command checks the original artifacts, the candidate graph and its registered parity receipt before starting the pinned offline container.
+
+```powershell
+python scripts/compare_deepblink_pooling.py $native $export $pooling
+python scripts/screen_deepblink_vendor.py $native $export $placement --fixed-pooling $pooling
+```
+
