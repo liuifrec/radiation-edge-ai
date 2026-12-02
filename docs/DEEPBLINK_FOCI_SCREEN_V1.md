@@ -78,3 +78,13 @@ The BIE lost detections on two crops. On `valid_057`, both the original annotati
 
 All eleven engineering fields failed at least one dense-head limit. The three NHDF sections changed from 0, 1 and 0 native detections to 0, 0 and 0 BIE detections. These regions have zero reference annotations. The completed 22-array readout failed the joint gate, stopping NEF compilation and physical qualification for this artifact. The hash registry binds the BIE, scheduling events, prior array checkpoint, full raw-output manifest and frozen score. [Artifact identities](../src/radiation_edge_ai/hardware/deepblink_screen.json)
 
+### Training-only diagnosis
+
+The first registered calibration crop, `train_006`, was used to compare the observed BIE error with ideal rounding of the optimized FP32 output. Fit a separate affine relationship between the SDK's fixed codes and decoded floats in each channel. Compare an FP32 value only when its nearest code falls inside that channel's observed range. The code steps were approximately 1/126. On all 4,096 row-offset cells, ideal terminal rounding gave MAE 0.00202, while the BIE gave 0.04426. For column offsets the corresponding values were 0.00200 and 0.04994. Respectively 3,847 and 3,888 cells exceeded half a code step. On the probability channel, none of the 4,094 in-range cells exceeded that bound.
+
+Ideal rounding at the output explains only a small fraction of the offset error on this training crop. A next localization experiment can compare homologous training activations at the final convolution (`model/conv2d_21/BiasAdd`) and sigmoid (`model/activation_35/Sigmoid`) after verifying how the SDK maps both boundaries. The engineering limits and BIE are unchanged. The first diagnostic wrapper encountered an SDK cleanup error before simulation. The corrected wrapper isolated the SDK work directory and retained both official outputs.
+
+```powershell
+python scripts/diagnose_deepblink_training_rounding.py $placement $inputs $readout $newTrainingDiagnosis
+```
+

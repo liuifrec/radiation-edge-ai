@@ -67,6 +67,14 @@
       "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_int8_score.json",
       "fbf1d3c6daca99c90c29812ddb70e4d17e877e3ac0ba31184bb234f06956cab8"
     ],
+    "training_diagnostic_staging_error": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_training_diagnosis_01/diagnosis.json",
+      "517ffc8b1d7b56a807f623add9524a2057386eb93ea24dd6cfa8946fdc05b95f"
+    ],
+    "training_terminal_rounding": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_training_diagnosis_02/diagnosis.json",
+      "fc47452e813d6aa4e32f0479aeb94e3820b67dcb15dd508f617f03a0268108ef"
+    ],
     "fixed_pooling_placement": [
       "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_kl720/vendor.json",
       "b8181fd5b1788b24bf98c7ac644c714bfd341270db2d78b0be493769011ef9c8"
