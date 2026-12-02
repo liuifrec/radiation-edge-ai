@@ -1,0 +1,40 @@
+{
+  "protocol": "stardist-versatile-fluo-320-v1",
+  "release": {
+    "model": "2D_versatile_fluo",
+    "software": "StarDist 0.9.1",
+    "weight_sha256": "42202bd269c8106782316f1a2c75afb3f5ffa65e525c2e155ee0ced3a95da349",
+    "archive_sha256": "4ad678d0758eed6e55625f1b5ae30771e59adb79f1239e09b9772eac8846c3dd",
+    "native_receipt_sha256": "5a42e053191a7efcc41dc6ae202c4464dfdd5e818662d0145dae43d3044201af",
+    "panel_sha256": "6c878446db29ef1b095c31f32bf61aac67a2890de92c9d15e97549cdae9632a2",
+    "panel_membership_sha256": "84ab1f52b3c5ee81e4fa1ec529b42c02334606831818f37b99aac3d98e52ee64"
+  },
+  "inputs": "Central 320 × 320 region, original pixel grid. CSBDeep normalize(raw, 1, 99.8) on each cropped grayscale field, float32, no clipping. Batch one NCHW [1,1,320,320].",
+  "outputs": "Native ordered object probability [1,1,160,160] and 32 pixel-distance rays [1,32,160,160]. Preserve signed, unclamped network outputs for raw comparisons.",
+  "host": "StarDist 0.9.1 sparse path with probability threshold 0.479071463157368, b=2, grid [2,2], ray floor 0.001, NMS overlap 0.3 and upstream polygon rasterization. Verify masks against the 16 archived native instance arrays.",
+  "readout": "Use all 16 frozen MNFinder v1.2.3 test fields for engineering characterization in archive order. Never calibrate, tune or choose a precision variant on any test field. Compare nuclei against native and separately report existing public annotations.",
+  "calibration": {
+    "revision": "3b38ec991895b152e98af2b320ac5219edda1399",
+    "selector": "All 14 original training-data/<acquisition>/images/*.tif files in the five named public RPE1 training acquisition folders. One identically normalized central 320x320 region per image. Authenticate Git blob and file SHA256. Reject held-out hash duplicates.",
+    "acquisitions": ["2022-03-18_RPE1","2022-04-14_RPE1","2022-05-25_RPE1","2022-05-26_RPE1","2022-05-27_RPE1"],
+    "exclusions": "Both test acquisition folders, all test and validation images, and all annotations. No claim of independence from the released model's Data Science Bowl training."
+  },
+  "fp32": {
+    "application": "Every field, both original and vendor-optimized graphs against the same native neural heads, including background pixels.",
+    "probability_atol": 0.00001, "probability_rtol": 0.0001,
+    "distance_atol": 0.0001, "distance_rtol": 0.0001,
+    "finite_float32_shapes": true, "exact_field_counts": true, "all_instances_matched_iou50": true,
+    "minimum_field_foreground_dice": 0.9999, "maximum_field_mean_area_relative_change": 0.001,
+    "basis": "Small floating-point operation ordering tolerance with identical counts, complete one-to-one recovery and a subpixel raster boundary allowance."
+  },
+  "placement": "Pinned KL720 v0.33.1 container; require fresh completed evaluator output proving full neural placement before PTQ. Preserve optimized graph for the FP32 gate before quantization.",
+  "quantized": {
+    "application": "Provisional engineering gates on each of the 16 fixed readout fields. First train-only calibration, one separately identified default precision candidate. Evaluate whole two-head arrays before downstream reconstruction.",
+    "probability_mae_max": 0.02, "probability_max_abs_max": 0.20, "radial_mae_px_max": 0.5, "radial_p95_abs_px_max": 2.0,
+    "field_count_abs_error_max": 1, "pooled_count_relative_error_max": 0.02,
+    "field_foreground_dice_min": 0.95, "pooled_instance_f1_iou50_min": 0.98,
+    "field_mean_area_relative_change_max": 0.05,
+    "basis": "Subpixel mean ray error and a two-pixel tail bound retain useful polygon geometry. Limits independently bound instance loss, count bias and measured nuclear area. These are implementation-fidelity limits without a clinical or dose-response interpretation."
+  },
+  "device": "Only after BIE and NEF simulator pass: verify descriptor identity, shape and scales for both heads, ordered packed inputs and exact signed output words versus the qualified fixed-point representation. Use the first registered field as smoke before the 16-field panel. Reconstruct the same counts and masks as the simulator. Root owner serializes USB."
+}
