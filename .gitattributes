@@ -15,3 +15,6 @@
 /src/radiation_edge_ai/ground_mission.py text eol=lf
 /docs/COMPASS_RAW_HEADS_V2.json text eol=lf
 /scripts/screen_deepblink_foci.py text eol=lf
+/docs/evidence/efficiency_20261202_*.csv text eol=lf
+/docs/evidence/efficiency_20261202_results.md text eol=lf
+/scripts/analysis/efficiency_mission.py text eol=lf

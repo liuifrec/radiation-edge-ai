@@ -10,6 +10,8 @@ Researchers can run local measurements with explicit assay and backend identitie
 
 ## Installed application evidence, December 2
 
+The efficiency study used original training/development images across four routes. The paired replicate is a run block. The public tables account for 213 sessions, 1,776 verified acquisitions and 456 companion ingestions. Four additional R1/Spotiflow mission traces reproduced scientific outputs and packet bytes on restart within each backend. Endpoint verification and annotated biological accuracy have separate sources. [Frozen schedule and acceptance rules](../docs/KL720_EFFICIENCY_PROTOCOL_20261202.md) · [Paired effects and all scheduled arms](../docs/evidence/efficiency_20261202_results.md) · [Mission and proposed instrument deployment](../docs/KL720_EFFICIENCY_REPRODUCTION.md)
+
 The shortcut launched the committed Windows application for four authenticated examples. Four uploads, 12 verified replies, endpoint agreement, and the paired CPU/KL720 timing are recorded with their input membership and device identity. These observations establish deployed workflow agreement on the named witnesses. [Measurements, limits and reproduction](../docs/INSTALLED_KL720_ACCEPTANCE_20261202.md)
 
 ## December 1 methods evidence map

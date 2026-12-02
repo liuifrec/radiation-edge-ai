@@ -16,6 +16,7 @@ locally without CUDA or cloud inference.
 | Document | Purpose |
 | --- | --- |
 | [Windows setup, shortcuts and updates](docs/WINDOWS_LOCAL_SETUP.md) | Set up a permanent local application, reuse existing runtimes and reopen results |
+| [KL720 efficiency study](docs/KL720_EFFICIENCY_REPRODUCTION.md) | Reproduce paired fresh and resident workflows, paced acquisition replay and host-resource measurements |
 | [Windows research workspace and capability matrix](docs/RESEARCH_WORKSPACE.md) | Install, select a pipeline, import supported images or manifests and inspect results |
 | [Manuscript evidence index](manuscript/EVIDENCE_INDEX.md) | Figure recipes, scoped benchmark evidence, supplemental materials and prospective RP aims |
 | [Current project status](docs/PROJECT_STATUS.md) | Authoritative model/workstream status and immediate priorities |
