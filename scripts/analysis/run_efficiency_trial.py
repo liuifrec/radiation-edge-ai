@@ -40,6 +40,107 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
+def failed_evidence(args, record):
+    """Retain device counters, errors and independently bound completed resident events."""
+    product = Path(record["product"])
+    evidence = {"transport": [], "verified_prefix": [], "errors": []}
+    for field in ("verification", "event_journal_sha256", "companion"):
+        record.pop(field, None)
+    record.update(failure_evidence=evidence, qualification="failed", completed=0)
+    receipt = product / "receipt.json"
+    if receipt.is_file():
+        record["product_receipt_sha256"] = digest(receipt)
+        app = load(receipt)
+        evidence["application"] = {
+            k: app[k]
+            for k in ("status", "completed", "total", "expected", "error", "failures")
+            if k in app
+        }
+    transport = [
+        product / "transport/receipt.json",
+        *sorted(product.glob("attempts/*/transport/receipt.json")),
+    ]
+    for file in transport:
+        if file.is_file():
+            data = load(file)
+            evidence["transport"].append(
+                {
+                    "path": file.relative_to(product).as_posix(),
+                    "sha256": digest(file),
+                    "reply_rows": len(data.get("rows", [])),
+                    **{
+                        k: data[k]
+                        for k in ("status", "model_uploads", "submitted", "received", "error")
+                        if k in data
+                    },
+                }
+            )
+    events = product / "events.jsonl"
+    if not events.is_file():
+        return
+    evidence["journal_sha256"] = digest(events)
+    if not args.references or not receipt.is_file():
+        return
+    from radiation_edge_ai.efficiency_reference import load_reference
+
+    refs = load_reference(args.references, args.reference_sha256, args.model, args.backend)
+    plan_file = product / "plan.json"
+    plan = load(plan_file)
+    if (
+        digest(plan_file) != app["plan_sha256"]
+        or plan["manifest_sha256"] != record["input_sha256"]
+        or plan["reference_sha256"] != args.reference_sha256
+    ):
+        raise ValueError("Failed session's acquisition provenance differs")
+    for idx, line in enumerate(events.read_bytes().splitlines()):
+        event = json.loads(line)
+        if not event.get("success"):
+            evidence["errors"].append(
+                {"event_id": event.get("event_id"), "error": event.get("error")}
+            )
+            break
+        event_id = event["event_id"]
+        source = plan["source_ids"][idx % len(plan["source_ids"])]
+        path = product / "events" / f"event-{idx:06d}" / "event.json"
+        if (
+            event_id != path.parent.name
+            or event["source_id"] != source
+            or digest(path) != event["receipt_sha256"]
+        ):
+            raise ValueError("Failed session's completed prefix receipt differs")
+        detail = load(path)
+        witness = detail["witness"]
+        if (
+            detail["plan_sha256"] != app["plan_sha256"]
+            or not detail["success"]
+            or detail["source_id"] != source
+            or detail["event_id"] != event_id
+            or any(
+                witness.get(k) != v
+                for k, v in refs[source].items()
+                if k
+                in (
+                    "files",
+                    "source_sha256",
+                    "tensor_bytes_sha256",
+                    "packed_sha256",
+                    "measurements",
+                )
+            )
+        ):
+            raise ValueError("Failed session's scientific contract differs")
+        evidence["verified_prefix"].append(
+            {
+                "event_id": event_id,
+                "source_id": source,
+                "receipt_sha256": event["receipt_sha256"],
+                "neural_calls": event["neural_calls"],
+                "latency_s": event["latency_s"],
+            }
+        )
+        record["completed"] = idx + 1
+
+
 def product_receipt(path, model, backend, assigned):
     r = load(path / "receipt.json")
     if (
@@ -303,6 +404,10 @@ def trial(args):
     except (ValueError, OSError, KeyError, RuntimeError, TypeError) as exc:
         record["status"] = "failed"
         record["error"] = f"{type(exc).__name__}: {exc}"
+        try:
+            failed_evidence(args, record)
+        except (ValueError, OSError, KeyError, TypeError) as audit_error:
+            record["failure_audit_error"] = f"{type(audit_error).__name__}: {audit_error}"
     finally:
         record["retained_output_bytes"] = sum(
             p.stat().st_size for p in out.rglob("*") if p.is_file()

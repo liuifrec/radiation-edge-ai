@@ -204,6 +204,18 @@ def collect(spec, seal, root):
         if t.get("product_receipt_sha256"):
             checked(product / "receipt.json", t["product_receipt_sha256"])
         r = t.get("resources", {})
+        failure = t.get("failure_evidence", {})
+        if failure:
+            block.update(
+                application_completed_reported=failure.get("application", {}).get("completed"),
+                failure_audit_error=t.get("failure_audit_error"),
+                physical_failure_json=json.dumps(failure.get("transport", [])),
+                application_failures_json=json.dumps(failure.get("application", {})),
+            )
+            for e in failure.get("verified_prefix", []):
+                events.append({**base, **e, "success": True, "partial_session": True})
+            for e in failure.get("errors", []):
+                events.append({**base, **e, "success": False, "partial_session": True})
         block.update(
             qualification=t.get("qualification"),
             completed=t.get("completed", 0),
