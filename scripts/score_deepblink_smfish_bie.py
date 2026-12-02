@@ -24,6 +24,14 @@ def score(inputs_dir, run, expected_digest):
             or completed["graph_sha256"] != policy["optimized_sha256"] or completed["physical_execution"]
             or completed["bie_sha256"] != sha(run / "fixed_pooling_int8.bie")):
         raise ValueError("Unbound or incomplete BIE measurement")
+    fx_report = run / "kneron_flow/model_fx_report.json"
+    actual_precision = read(fx_report)
+    if (any(actual_precision["kdp720/" + key + " bitwidth"] != "int8"
+            for key in ("input", "output", "cpu", "datapath", "weight"))
+            or actual_precision["kdp720/ip_eval/cpu_node"] != "N/A"
+            or actual_precision["kdp720/bie"] != "input.kdp720.scaled.bie"
+            or sha(fx_report.parent / "input.kdp720.scaled.bie") != completed["bie_sha256"]):
+        raise ValueError("Different vendor precision, placement or BIE payload")
     fields = receipt["engineering"] + receipt["radiation"]
     if [row["id"] for row in completed["rows"]] != [f["id"] for f in fields]:
         raise ValueError("Changed engineering membership")
@@ -38,12 +46,11 @@ def score(inputs_dir, run, expected_digest):
             reference, annotations = saved["native"], saved["annotations"]
         value = np.load(run / (key + "_float.npy"), allow_pickle=False)
         fixed = np.load(run / (key + "_fixed.npy"), allow_pickle=False)
-        if value.shape == (1,64,64,3) and fixed.shape == value.shape:
-            value, fixed = value[0], fixed[0]
-        if (value.shape != (64,64,3) or fixed.shape != value.shape or value.shape != reference.shape
-                or not np.isfinite(value).all() or not np.isfinite(fixed).all()
-                or not np.equal(fixed, np.rint(fixed)).all()):
+        if (value.shape != (1,64,64,3) or fixed.shape != value.shape or reference.shape != value.shape[1:]
+                or value.dtype != np.float32 or fixed.dtype != np.int32 or not np.isfinite(value).all()
+                or not np.isfinite(reference).all()):
             raise ValueError(f"Invalid BIE dense heads {value.shape}, {fixed.shape} for {key}")
+        value, fixed = value[0], fixed[0]
         diff = np.abs(value.astype(np.float64) - reference)
         means, maxima = diff.mean(axis=(0,1)), diff.max(axis=(0,1))
         native_points, bie_points = points(reference), points(value)
@@ -54,7 +61,7 @@ def score(inputs_dir, run, expected_digest):
             "n_annotations": len(annotations),
             "native_annotation_tp": matched(annotations, native_points, gate["annotation_matching_radius_px"]),
             "bie_annotation_tp": matched(annotations, bie_points, gate["annotation_matching_radius_px"]),
-            "signed_or_unsigned_code_range": [int(fixed.min()), int(fixed.max())],
+            "simulator_fixed_code_range": [int(fixed.min()), int(fixed.max())],
             "numeric_pass": bool(means[0] <= gate["probability_mae"] and maxima[0] <= gate["probability_max_abs"]
                                  and max(means[1:]) <= gate["each_offset_mae"] and max(maxima[1:]) <= gate["each_offset_max_abs"]),
         })
@@ -76,7 +83,8 @@ def score(inputs_dir, run, expected_digest):
               "annotation_f1": f1["native"]-f1["bie"] <= gate["max_pooled_annotation_f1_drop"],
               "radiation_counts": [r["bie_count"] for r in rows[len(panel):]] == gate["require_original_radiation_counts"]}
     return {"passed": all(checks.values()), "checks": checks, "bie_sha256": completed["bie_sha256"],
-            "inputs_sha256": expected_digest, "launch_sha256": sha(run/"launch.json"), "rows": rows,
+            "inputs_sha256": expected_digest, "launch_sha256": sha(run/"launch.json"),
+            "quantization_report_sha256": sha(fx_report), "rows": rows,
             "point_precision": precision, "point_recall": recall, "pooled_count_change": count_shift,
             "positive_annotations": positive, "annotation_f1": f1}
 

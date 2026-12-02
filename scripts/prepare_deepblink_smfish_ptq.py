@@ -108,7 +108,12 @@ def prepare(archive, author, weights, placement, native, original, pooled, outpu
                                  native_points=int(mask.sum()), parity=captures)
         for key, witness in historical.items():
             with np.load(native / key, allow_pickle=False) as data:
-                np.save(output / (key[:-4] + ".npy"), data["input"], allow_pickle=False)
+                historical_tensor = data["input"]
+                tensor_hash = hashlib.sha256(historical_tensor.tobytes()).hexdigest()
+                if tensor_hash in tensor_hashes or not np.isfinite(historical_tensor).all():
+                    raise ValueError("Duplicate or nonfinite historical input")
+                tensor_hashes.add(tensor_hash)
+                np.save(output / (key[:-4] + ".npy"), historical_tensor, allow_pickle=False)
                 np.savez(output / (key[:-4] + "_reference.npz"), native=data["native"], annotations=data["reference_yx"])
             report["radiation"].append({"id": key[:-4], "source_sha256": witness, "input_sha256": sha(output / (key[:-4]+".npy")),
                                         "native_sha256": sha(output / (key[:-4]+"_reference.npz"))})
