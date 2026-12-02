@@ -100,4 +100,3 @@ if __name__=="__main__":
     parser.add_argument("--out",type=Path,required=True)
     args=parser.parse_args()
     materialize(args.data_root.resolve(),args.campaign_root.resolve(),args.out.resolve())
-

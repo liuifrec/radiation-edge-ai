@@ -120,6 +120,18 @@ foreach ($assignment in @('cpu_complete','kl720_complete','kl720_interrupted','c
 if ($LASTEXITCODE) { throw 'Mission comparison failed.' }
 ```
 
+## Offline mission audit
+
+To verify the retained restart checkpoints without connecting hardware, run this command from the integration checkout. It checks the successful four-trace comparison, interrupted state, elapsed delay, registered runtime and packet membership against the recorded bytes. Use a fresh output name.
+
+```powershell
+$destination = "$campaign/mission01"
+$comparison = "$destination/comparison.json"
+$comparisonSeal = '9d4546156b0fd2e64337524f7906e18d8d8ceea9e81b53d66c3b8950be277331'
+& $py -B scripts/analysis/verify_efficiency_resume.py --plan $plan --plan-sha256 $seal --comparison $comparison --comparison-sha256 $comparisonSeal --cpu-complete "$destination/cpu_complete" --cpu-interrupted "$destination/cpu_interrupted" --kl720-complete "$destination/kl720_complete" --kl720-interrupted "$destination/kl720_interrupted" --out "$destination/recheck-$([guid]::NewGuid().ToString('N')).json"
+if ($LASTEXITCODE) { throw 'Independent restart audit failed.' }
+```
+
 ## Camera and microscope requirements
 
 | Evidence category | Current evidence | Remaining requirement |
@@ -129,4 +141,3 @@ if ($LASTEXITCODE) { throw 'Mission comparison failed.' }
 | Requires a compact host and compatible instrument | Windows PnP enumerated an integrated webcam and a Tobii sensor. Neither supported these assays in the established workflow. | Capture a complete native microscopy acquisition with known exposure, focus, channel alignment, bit depth and scale. Test OS/CPU and exact PLUS runtime, USB link, RAM/storage, thermal duty cycle and power delivery on the specified small host. Test upstream segmentation/cropping and masks if they are to become part of the system. |
 
 The immediate proposed system connects a compatible microscope or camera to a host and an external KL720. An integrated camera NPU requires board interfaces, sensor control, firmware, memory, power design and thermal verification of its own. An actual compact-host/instrument study should start with one channel-complete sample against a matched reference, progress to a declared duty cycle and measure the entire declared power boundary if energy is an endpoint. The official C and Python support tables describe different software/platform combinations. [Kneron PLUS C dependencies](https://doc.kneron.com/docs/plus_c/introduction/install_dependency/) · [Kneron PLUS Python dependencies](https://doc.kneron.com/docs/plus_python/introduction/install_dependency/).
-

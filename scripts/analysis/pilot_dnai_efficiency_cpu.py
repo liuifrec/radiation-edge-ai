@@ -61,4 +61,3 @@ if __name__ == "__main__":
     p.add_argument("out",type=Path)
     a=p.parse_args()
     run(a.root,a.references,a.reference_sha256,a.out)
-

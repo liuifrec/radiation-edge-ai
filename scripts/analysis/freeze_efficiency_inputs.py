@@ -114,4 +114,3 @@ if __name__ == "__main__":
     parser.add_argument("--out",required=True,type=Path)
     args = parser.parse_args()
     build(args.data_root, args.out)
-
