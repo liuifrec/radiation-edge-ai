@@ -51,3 +51,31 @@ Use a fresh external directory and CPython 3.11, with the project installed from
 The immutable public membership fingerprint is `84ab1f52b3c5ee81e4fa1ec529b42c02334606831818f37b99aac3d98e52ee64`. It binds each original image and both annotation hashes, dimensions and crop coordinates. The generated experiment records environment, per-input timing, weight identities and prediction hashes. [Prospective engineering policy](MNFINDER_ENGINEERING_V1.json).
 
 To replay the bounded vendor experiment on the archived, identity-checked graph, run `python scripts/analysis/screen_mndino_kl720.py <archived-onnx-directory> <new-external-directory> --mnfinder`. The accepted ONNX SHA256 is `620f3992612aa4cb3d90ad95ce146e62a8107d9ad682d68698b52b5f54b939ec`. The worker authenticates its existing parity receipt. A newly exported graph would first need its own identity check and authorization chain. The published catalogue carries the complete measured identities. [MNFinder catalogue record](../src/radiation_edge_ai/hardware/mnfinder_screen.json) · [StarDist catalogue record](../src/radiation_edge_ai/hardware/stardist_screen.json).
+
+## Instrumented placement probe
+
+The next probe preserves the authenticated graph, parity receipt, immutable vendor image, two-CPU and 3 GiB container settings. Its default worker budget remains 240 seconds. It adds stage timestamps, immediately written progress, a separate worker log, evaluator output, and observations of worker/child resident memory and available container memory. These diagnostics have offline process tests; the proprietary MNFinder placement run has **not** been repeated by this software change.
+
+From the current source checkout on the configured Windows host, use the existing scientific interpreter. Docker Desktop must be running its Linux engine with the pinned toolchain image already present. No packages, models or images are downloaded by the probe.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $data = 'D:\radiation-edge-ai-data'
+    $python = Join-Path $data 'envs\nasa39\Scripts\python.exe'
+    $export = Join-Path $data 'scratch\mission_platform_v2\mnfinder\onnx-01'
+    $out = Join-Path $data ('scratch\mnfinder_placement_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $env:PYTHONPATH = (Resolve-Path src).Path
+    & $python -m radiation_edge_ai.mnfinder_placement $export $out --execute
+    if ($LASTEXITCODE -notin @(0, 2, 3, 124)) {
+        throw "Placement did not finish normally. Inspect $out\screen.json and container.log."
+    }
+    Get-Content -LiteralPath (Join-Path $out 'screen.json')
+}
+```
+
+Omit `--execute` for a graph/receipt and command preflight without starting Docker. Use a new output directory for the subsequent execution. The probe mounts only this source package read-only into `/code/radiation_edge_ai`, preserving the container's own scientific dependencies, and runs the pinned `/workspace/miniconda/bin/python`; both the host and the vendor worker use standard-library-only orchestration compatible with the historical Python 3.7 runtime. The KL720 USB device is not accessed.
+
+`screen.json` reports the execution disposition separately from placement support. Read it together with `probe.json`, `stages.jsonl`, `progress.json`, `resources.jsonl`, `worker.log` and `evaluation.log` when those stages were reached. Summed process RSS can count shared pages more than once; it is a diagnostic observation, not a device memory estimate. The container's final state, including Docker's OOM flag when available, is retained before the named container is removed. A timeout or missing placement evidence remains `unknown`, even if partial reports exist. Fresh partial compiler files are retained as diagnostics and do not authorize PTQ.
+
+If the recorded progression justifies a longer independent experiment, pass, for example, `--timeout-seconds 900 --reason "Prior trace showed continued evaluator progress; see the previous receipt"` with another fresh output directory. This is an explicit resource-budget change recorded in that run; it does not change numerical gates or the disposition of the original 240-second experiment. A complete supported placement report is required before planning training-only calibration, PTQ or any physical deployment. A successful process exit alone cannot supply that evidence.
