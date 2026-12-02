@@ -6,7 +6,10 @@
   "engineering": {
     "native": "StarDist 0.9.1 Windows CPU",
     "parameters": 1425185,
-    "onnx_parity": "not attempted",
+    "onnx_parity": "16/16 fields passed the fixed-shape two-head FP32 and instance gates. All 250 native instances matched and one raster pixel changed.",
+    "onnx_bytes": 5717343,
+    "probability_max_absolute_error": 0.0000013709068298339844,
+    "radial_max_absolute_error_px": 0.00006103515625,
     "kl720_ip": "not attempted",
     "bie": "not attempted",
     "nef": "not attempted",
@@ -35,6 +38,14 @@
     "native": [
       "scratch/mission_platform_v2/mnfinder/stardist-native-02/native.json",
       "5a42e053191a7efcc41dc6ae202c4464dfdd5e818662d0145dae43d3044201af"
+    ],
+    "onnx": [
+      "scratch/installed_kl720_campaign_20261202_r01/stardist_fp32_01/stardist.onnx",
+      "ef02de5ea8d40441a6a644f5c877eb331b56ea73a05bb664ed98f07afe7f8382"
+    ],
+    "onnx_parity": [
+      "scratch/installed_kl720_campaign_20261202_r01/stardist_fp32_01/parity.json",
+      "02fd233f4f6259c3172f4c40b163f7e9db4b83d346f5a710d8ff96b55b31340a"
     ],
     "comparison": [
       "scratch/mission_platform_v2/mnfinder/comparison-02/summary.json",
