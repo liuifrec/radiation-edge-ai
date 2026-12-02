@@ -219,10 +219,10 @@ def screen_mnfinder(source, output):
     return run_screen(source, output, "mnfinder-worker", graph, receipt.name)
 
 
-def run_screen(source, output, mode, digest, parity_filename):
+def run_screen(source, output, mode, digest, parity_filename, *, script=None, stage=None):
     output.mkdir(parents=True, exist_ok=False)
     (output / "work").mkdir()
-    script = Path(__file__).resolve()
+    script = Path(script or __file__).resolve()
     repo = script.parents[2]
     cmd = [
         "docker",
@@ -272,7 +272,7 @@ def run_screen(source, output, mode, digest, parity_filename):
         "onnx_sha256": digest,
         "export_receipt_sha256": sha(source / parity_filename),
         "artifacts": artifacts,
-        "stage": "pinned ONNX schema inventory" if mode == "schema-worker" else "KL720 IP screen",
+        "stage": stage or ("pinned ONNX schema inventory" if mode == "schema-worker" else "KL720 IP screen"),
         "returncode": process.returncode,
         "elapsed_seconds": time.monotonic() - start,
         "physical_execution": False,

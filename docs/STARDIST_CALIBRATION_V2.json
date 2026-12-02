@@ -1,0 +1,14 @@
+{
+  "candidate": "stardist-fixed-repeat-default-int8-rpe1-clean12-v2",
+  "previous_candidate": "stardist-fixed-repeat-default-int8-nominal14-v1",
+  "previous_bie_sha256_ineligible_unscored": "07fd8300296c3a8da1efe4d407b4c5b8006073928d0be5902abefd1999dfc737",
+  "split_audit_sha256": "71374c53d46c2732ef0a719c782c0a32a803661e03fd2fa64cd2272cb37c429c",
+  "previous_inputs_sha256": "1c0ba6f1b64518a2d41d37b89d3ebd2d71d593ee8fcdddc3a2678f36e73ff5f6",
+  "optimizer_graph_sha256": "206a7e4ca94a1ed71fd7c47820e82b1475326ed93c0eef913deba000f8556ec4",
+  "reason": "One public training TIFF and one public test TIFF have different source-file bytes but identical complete decoded pixels, 320x320 crop and normalized tensor. The first BIE used that image for calibration and is disqualified before readout.",
+  "excluded_entire_calibration_acquisition": "2022-05-26_RPE1",
+  "eligible_acquisitions": ["2022-03-18_RPE1","2022-04-14_RPE1","2022-05-25_RPE1","2022-05-27_RPE1"],
+  "calibration": "All 12 remaining training fields from these four acquisitions in the audited order. Verify image, decoded field, crop, normalized and serialized tensor identities across all 28 inputs. Reject any repeat, unknown group, changed order, or intersection at every stage.",
+  "readout": "Keep all 16 registered engineering fields, existing native outputs, host NMS and predeclared numerical/instance/morphology limits unchanged. No PTQ readout has been consulted for selection.",
+  "qualification": "One fresh default INT8 vendor analysis bound to this clean split and a separately registered BIE identity. Do not reuse the 14-input BIE. A physical result would require the full BIE panel, NEF and transport validation first."
+}

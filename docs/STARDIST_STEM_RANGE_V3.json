@@ -1,0 +1,15 @@
+{
+  "id": "stardist-fixed-repeat-clean12-int8-first-relu-range-v3",
+  "model_id": 32804, "version": "0003",
+  "ancestor_bie_sha256": "2e4ff49dfcd3737c348e2373a953b2388a462b8e8a8f5f78dc137b66b34364f5",
+  "optimized_graph_sha256": "206a7e4ca94a1ed71fd7c47820e82b1475326ed93c0eef913deba000f8556ec4",
+  "clean_inputs_sha256": "da918fab71b6c9a5668db46c60aa2623a06fd776a5fe77a69682d122855672af",
+  "causal_training_score_sha256": "2cefdb036e7d01ea4e9f7d7e313fd108caae3c404aff3c7d6424baf79796ed86",
+  "target": "functional_1/conv2d_1/Relu",
+  "basis": "A four-field training-only first-ReLU clipping intervention exceeded the probability gate on three acquisitions using an unchanged FP32 suffix. Global precision and the two external codebooks were uninformative or excessive.",
+  "constraint": "For each of 32 first-ReLU channels, compute its FP32 maximum across all 12 clean calibration fields at the nearest signed input projection. Keep the original positive scale. Decrease the original signed 8-bit radix only by the nonnegative number of powers of two required to include the observed maximum (ceiling of log2(maximum divided by current upper bound)). Pass a single named operator dictionary to the pinned sys_flow.run.gen_fx_model lower-level KL720 flow. All other analysis settings, source weights, graph and calibration must match the ancestor. No engineering case influences these parameters.",
+  "budget": "One network-isolated 2-CPU, 3-GiB, 1200-second generation. Same INT8 graph, input and output sizes. The first-ReLU activation remains 3,276,800 logical bytes, with discretization coarsened only where the clean training maximum requires it.",
+  "descriptor_gate": "Require returned BIE with distinct identity, identical external I/O and full-neural placement, unchanged nominal precision, all 32 target radix/scale pairs and training range covered. Check all mapped output and weight quantization descriptors against the ancestor. Permitted input-domain propagation follows the first ReLU's direct consumers. Report and stop on ignored, invalid or broadly applied changes.",
+  "training_gate": "Only if the actual descriptors pass, use the same four source-bound training witnesses from STARDIST_LAYER_PROBE_V1, in the same order. Each field must meet all seven frozen output/count/Dice/area limits and pooled count/F1 limits from STARDIST_ENGINEERING_V1 relative to source FP32. Preserve both heads and terminal measurements. No second configuration if training fails.",
+  "engineering_gate": "Only if training passes, apply the unchanged full 16-field native/BIE protocol. Keep all earlier scores and prohibit using engineering outcomes to choose another configuration. NEF, signed transport, hardware and application remain conditional on their existing gates."
+}

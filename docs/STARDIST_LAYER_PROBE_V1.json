@@ -1,0 +1,11 @@
+{
+  "candidate": "clean12-default-int8-internal-localization-v1",
+  "bie_sha256": "2e4ff49dfcd3737c348e2373a953b2388a462b8e8a8f5f78dc137b66b34364f5",
+  "optimized_graph_sha256": "206a7e4ca94a1ed71fd7c47820e82b1475326ed93c0eef913deba000f8556ec4",
+  "training_diagnosis_sha256": "8e964054107224afd5a9fc6248f056652392747ba61ac3ff3b0068dac3e40e1e",
+  "selection": "First original calibration field in frozen manifest order with peak probability error exceeding 0.20 in each acquisition. Only the preceding training diagnostic is used.",
+  "members": ["2022-03-18_RPE1/images/4.tif", "2022-04-14_RPE1/images/2198.tif", "2022-05-25_RPE1/images/2.tif", "2022-05-27_RPE1/images/2197.tif"],
+  "layers": "Consider optimized ReLU, ConvTranspose and probability Sigmoid outputs in graph order. Admit only vendor internals with documented one-to-one source tensor or operator identity and matching shape. Do not infer a layer from dimensions or filenames alone. Preserve all unmapped names.",
+  "capture": "Pinned v0.33.1 two CPU/3 GiB simulator. Four singletons sequentially with independent temporary directories, dump_level=2. Archive only name/shape-bound compact signed feature buffers and metadata; retain independent checks of native float decoding and ordered public output witness. Stop before four-field simulation if vendor metadata has no reliable internal mapping.",
+  "analysis": "Compare source-graph taps on the nearest representable input with scale-decoded signed BIE activations. For each matched tensor report peak and mean absolute errors, 95th percentile error in local quantization steps, fraction outside a one-step interval, occupancy at signed endpoints, and source activations outside the representable interval. Localize earliest reproducible departure in graph order. A multi-layer residual alone cannot distinguish quantized weights from arithmetic, accumulator or compiler behavior. Only an evidenced, targeted correction can advance."
+}
