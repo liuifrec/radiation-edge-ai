@@ -44,7 +44,13 @@ def verify_arm(spec, row, root, seal):
                 "Physical identity, load count or window counter differs")
         uploads = receipt["model_uploads"]
     else:
-        require(identity == spec["cpu_identity"], "Restricted CPU settings changed")
+        # The runtime adds its local graph filename to the frozen settings.
+        # Its content identity is already a required field of cpu_identity.
+        expected = spec["cpu_identity"]
+        require(set(identity) == set(expected) | {"graph"}
+                and all(identity[key] == value for key, value in expected.items())
+                and digest(Path(identity["graph"])) == expected["graph_sha256"],
+                "Restricted CPU settings or graph content changed")
     require(attempt["model_loads"] == 1 and attempt["model_uploads"] == uploads, "Model lifetime differs")
     require(digest(product / "events.jsonl") == trial["event_journal_sha256"], "Event journal changed")
     with (product / "events.jsonl").open(encoding="utf-8") as stream:
