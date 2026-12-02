@@ -13,7 +13,13 @@
     "onnx_bytes": 127631007,
     "onnx_nodes": 108,
     "onnx_ops": {"Conv":31,"Relu":22,"MaxPool":4,"Unsqueeze":8,"Tile":8,"Transpose":10,"Reshape":8,"Add":4,"Sigmoid":4,"Mul":4,"Concat":4,"Softmax":1},
-    "kl720_ip": "Pinned graph checker and optimizer returned. The 240-second in-container limit expired during IP evaluation with no placement report.",
+    "kl720_ip": "The December 2 instrumented run completed within 240 seconds. Its fresh report assigns eight expanding feature Tile operators to the CPU and maps a mixed CPU/NPU reciprocal to the original Softmax. The all-neural placement requirement fails.",
+    "placement_estimate_fps_partitioned": 7.85989,
+    "placement_worker_seconds_20261202": 108.188595521,
+    "placement_host_seconds_20261202": 143.75,
+    "placement_orchestration_exit_20261202": 3,
+    "offline_placement_review_20261202": "unsupported",
+    "previous_kl720_ip": "Pinned graph checker and optimizer returned. The earlier 240-second in-container limit expired during IP evaluation with no placement report.",
     "kl720_screen_exit": 124,
     "kl720_screen_host_seconds": 425.937999999966,
     "bie": "not attempted",
@@ -68,6 +74,14 @@
     "kl720_screen": [
       "scratch/mission_platform_v2/mnfinder/kl720-01/screen.json",
       "fd0b5212beaa18d9e0e367a9857487d214fe30ea2daff61775111f189a4ed794"
+    ],
+    "completed_kl720_screen_20261202": [
+      "scratch/installed_kl720_campaign_20261202_r01/mnfinder_240/screen.json",
+      "c0e1bc65153e0d50f119aff93b07f3b6ec89a66be4b0601a29b60349f5d1f42f"
+    ],
+    "kl720_placement_review_20261202": [
+      "scratch/installed_kl720_campaign_20261202_r01/mnfinder_placement_review.json",
+      "0edfb99252224d48029f9f3f77ed6ad35fca299a06d2e39c3a0bb8af754563bd"
     ]
   }
 }

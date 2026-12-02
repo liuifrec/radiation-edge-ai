@@ -103,21 +103,18 @@ def crop_points(points, origin=ORIGIN):
     return converted[((converted >= 0) & (converted < (96, 96, 48))).all(1)]
 
 
-def run(root, source_dir, labels_path, out, quadrants=False):
-    import tifffile
+def released_detector(root):
+    """Load the authenticated authors' checkpoint using the restricted deserializer."""
     import torch
-    from scipy.ndimage import zoom
 
     upstream = root / "upstream"
     verify_source(upstream, REV)
-    require_sha(labels_path, LABELS_SHA)
     package = upstream / "python/foci_detection_training"
     weights = package / "detection_model.pt"
     require_sha(weights, WEIGHT)
     sys.dont_write_bytecode = True
     sys.path[:0] = [str(package.resolve()), str((upstream / "python/utils").resolve())]
     import unet3d
-    from norm_percentile_nocrop import norm_percentile_nocrop
     from utils.log import Log
 
     allowed = [
@@ -139,7 +136,17 @@ def run(root, source_dir, labels_path, out, quadrants=False):
         type(np.dtype("int64")),
     ]
     with torch.serialization.safe_globals(allowed):
-        model = torch.load(weights, map_location="cpu", weights_only=True)
+        return torch.load(weights, map_location="cpu", weights_only=True)
+
+
+def run(root, source_dir, labels_path, out, quadrants=False):
+    import tifffile
+    import torch
+    from scipy.ndimage import zoom
+
+    require_sha(labels_path, LABELS_SHA)
+    model = released_detector(root)
+    from norm_percentile_nocrop import norm_percentile_nocrop
     # The published prediction example uses the mode serialized in the checkpoint.
     origins = QUADRANTS if quadrants else [ORIGIN]
     patches = [[] for _ in origins]

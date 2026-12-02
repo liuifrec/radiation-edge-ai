@@ -104,6 +104,28 @@ def test_feature_gather_is_cpu_computation(tmp_path):
     assert screen.classify_evidence("", [evidence], context)["support_status"] == "unsupported"
 
 
+def test_target720_double_slash_groups_keep_names_and_feature_resampling(tmp_path):
+    evidence = artifact(tmp_path, "model_fx_report.json", report(
+        "Reciprocal: compiled_softmax_recip//Tile: /upsample/repeat//Reshape: /view"
+    ))
+    context = {"nodes": [node("/upsample/repeat", "Tile", ("feature", "repeats"), ("expanded",)),
+                         node("/view", "Reshape", ("expanded", "dims"), ("view",))],
+               "shapes": {"feature": [1, 8, 1], "expanded": [1, 8, 2], "view": [1, 16]}}
+    parsed = screen.classify_evidence("This model has 3 CPU ops", [evidence], context)
+    assert parsed["support_status"] == "unsupported"
+    assert [(v["name"], v["classification"]) for v in parsed["cpu_nodes"]] == [
+        ("compiled_softmax_recip", "unresolved"), ("/upsample/repeat", "neural_compute"),
+        ("/view", "bookkeeping")]
+
+
+@pytest.mark.parametrize("extra", [{"shape_values": ["dims"]}, {"constants": {"dims": [1, 2]}}])
+def test_cpu_tile_of_metadata_is_not_a_proven_feature_operation(tmp_path, extra):
+    evidence = artifact(tmp_path, "model_fx_report.json", report("Tile: /repeat"))
+    context = dict(extra, nodes=[node("/repeat", "Tile", ("dims", "n"), ("v",))],
+                   shapes={"dims": [2], "v": [4]})
+    assert screen.classify_evidence("", [evidence], context)["support_status"] == "unknown"
+
+
 def test_unknown_cpu_node_never_inherits_shape_operator_exemption(tmp_path):
     evidence = artifact(tmp_path, "model_fx_report.json", report("Reshape: /absent"))
     assert screen.classify_evidence("", [evidence], {"nodes": []})["support_status"] == "unknown"

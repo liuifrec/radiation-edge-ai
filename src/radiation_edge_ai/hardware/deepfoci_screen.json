@@ -13,8 +13,9 @@
       96,
       48
     ],
-    "onnx_parity": "not attempted",
-    "kl720_ip": "rank-five graph placement untested",
+    "onnx_parity": "The fixed rank-five, opset-11 graph passed the original center-volume score and marker-peak checks. All 1327104 scores stayed within tolerance, and both peak lists were identical.",
+    "onnx_center_max_abs_error": 0.0000026226043701171875,
+    "kl720_ip": "The pinned KL720 evaluator failed at general/initial, naming the first Conv output, and supplied no placement or CPU partition report. The exact cause remains unresolved.",
     "bie": "not attempted",
     "nef": "not attempted",
     "physical_kl720": "not attempted"
@@ -57,6 +58,18 @@
     "quadrants": [
       "scratch/mission_platform_v2/mnfinder/deepfoci/quadrants-01/quadrants.json",
       "89827bac73bce50a3fff70da0ec35bd872a27436dff735e423284a32eb39f4a5"
+    ],
+    "rank_five_onnx": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepfoci_rank/deepfoci_rank5.onnx",
+      "dce2022108bf95ba2136bc0097fb7ac4e6f8a609428a51ac2d093be93eb66fcd"
+    ],
+    "center_onnx_parity": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepfoci_rank/receipt.json",
+      "d05cd8266bc2e8309da0344460b39a33061adfe7f7ff8fc6e299e7aeac902810"
+    ],
+    "kl720_rank_screen": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepfoci_ip/screen.json",
+      "c1c73e70f74aab3846659590bba905e3d1fe20dc17879758db937b374e8993fc"
     ]
   }
 }

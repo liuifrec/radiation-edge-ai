@@ -23,4 +23,6 @@ git -C "$d/upstream" checkout c22b752569e4ef582e32c9158a522aeae5b9234a
 & $py -m radiation_edge_ai.deepfoci_public $d "$d/channels" "$d/channels/labels.json" "$d/quadrants" --quadrants
 ```
 
-Each output records native arrays, restricted-checkpoint and input identities, point coordinates, exact thresholds, timings and channel-specific projection overlays. One model load and one full-field preprocessing pass serve the four disjoint quadrant centers. Use a fresh output for each run. Independent biological performance, ONNX parity, KL720 rank-five placement and hardware execution remain open.
+Each output records native arrays, restricted-checkpoint and input identities, point coordinates, exact thresholds, timings and channel-specific projection overlays. One model load and one full-field preprocessing pass serve the four disjoint quadrant centers. Use a fresh output for each run.
+
+The December 2 rank-five export reproduced both center-crop marker peak lists and passed the FP32 score tolerance. The pinned KL720 evaluator stopped at its initial model stage and named the first convolution output. Full placement, downstream deployment and independent biological validation remain open. [Operator inventory and bounded vendor screen](CANDIDATE_INVESTIGATIONS_20261202.md)

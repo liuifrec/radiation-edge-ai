@@ -8,6 +8,7 @@
     "onnx_export": "checked_static_opset11",
     "onnx_parity": "failed_3_of_11270160_scalar_comparisons",
     "raw_head_parity_v2": "failed_1486_raw_box_logits_and_3_decoded_widths_across_8_fresh_training_fields",
+    "training_diagnostic_20261202": "Supplying the native P3 neck feature to the unchanged ONNX box head removed all 203 out-of-tolerance box logits on the registered seq1039 witness. Changes in suffix execution and fusion limit assignment to a particular upstream layer.",
     "identical_host_decoding_v2": "native_bitwise_control_8_of_8_and_all_75_ordered_instance_masks_identical",
     "decoder_attribution_v2": "original_onnx_decoder_on_native_logits_passed_all_4213440_scalars; upstream_change_reproduced_all_3",
     "kl720_ip": "blocked_by_onnx_parity",
@@ -72,6 +73,7 @@
     "raw_head_receipt": ["scratch/mission_platform_v2/comet/raw_head_run/head_receipt.json", "400944b41fc44de628faa1bb5e6b1c02dca9c0672de0e00a4e3b71e1859f5803"],
     "original_decoder_subgraph": ["scratch/mission_platform_v2/comet/decoder_probe/original_decoder.onnx", "25dd01b3742ece19f659a41b28e2dd832debae1367b2225efac6137d005a0502"],
     "decoder_attribution": ["scratch/mission_platform_v2/comet/decoder_probe/decoder_probe_receipt.json", "08fef29094c2b58d8ca0beee86c91941212d046cf35dd82b7918dcafee275186"],
-    "linked_v2_summary": ["scratch/mission_platform_v2/comet/screen_summary.json", "d0c181896da88e68d33da6fc3d46edabbca8dab9f09e409eab80bf8f88da8d48"]
+    "linked_v2_summary": ["scratch/mission_platform_v2/comet/screen_summary.json", "d0c181896da88e68d33da6fc3d46edabbca8dab9f09e409eab80bf8f88da8d48"],
+    "p3_neck_substitution": ["scratch/installed_kl720_campaign_20261202_r01/compass_p3/receipt.json", "a2abdacb82fae2ab6aefca78f1377769ccde47581f50e9c44cb098b5e2157fc3"]
   }
 }
