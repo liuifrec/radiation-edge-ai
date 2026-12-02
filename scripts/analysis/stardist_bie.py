@@ -17,6 +17,10 @@ GRAPH = "206a7e4ca94a1ed71fd7c47820e82b1475326ed93c0eef913deba000f8556ec4"
 PARITY = "d923eb4706e491bfc9aa453ed05e5de73cd1dfb1de1b4ed8393b55518c01b3e0"
 SOURCES = "682bfcafb287b2b91379b722dacbbdc46fb6c7431bd192018b9a574952bca731"
 ORIGINAL_PARITY = "02fd233f4f6259c3172f4c40b163f7e9db4b83d346f5a710d8ff96b55b31340a"
+SPLIT_AUDIT = "71374c53d46c2732ef0a719c782c0a32a803661e03fd2fa64cd2272cb37c429c"
+SPLIT_POLICY = "9e7b497b7be67cb2dfa273ad24ff4fb7d2fcaf63bb278b4e130924411d5b0817"
+BAD_BIE = "07fd8300296c3a8da1efe4d407b4c5b8006073928d0be5902abefd1999dfc737"
+CANDIDATE = "stardist-fixed-repeat-default-int8-rpe1-clean12-v2"
 POLICY_HASH = "641fd146e61c7c402712fbcbfabef001b021bbd3a0e5918efc6d1e80910da9f0"
 
 
@@ -94,22 +98,29 @@ def prepare(args):
     receipt = placement(args.placement)
     expect(sha(args.training / "source.json") == SOURCES, "Wrong frozen training-source inventory")
     expect(sha(args.parent / "parity.json") == ORIGINAL_PARITY, "Wrong registered FP32 readout")
-    declared = policy()
-    sources = read(args.training / "source.json")
+    policy()
+    split_protocol = Path(__file__).resolve().parents[2] / "docs/STARDIST_CALIBRATION_V2.json"
+    expect(
+        hashlib.sha256(split_protocol.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        == SPLIT_POLICY,
+        "Different clean calibration protocol",
+    )
+    expect(sha(args.audit) == SPLIT_AUDIT, "Wrong decoded split audit")
+    audit = read(args.audit)
+    protocol = read(split_protocol)
+    ids = audit["clean_training_ids"]
+    groups = set(protocol["eligible_acquisitions"])
+    members = [m for m in read(args.training / "source.json")["members"] if m["file"] in ids]
     heldout = read(args.parent / "parity.json")["fields"]
-    groups = declared["calibration"]["acquisitions"]
-    members = sources["members"]
     expect(
-        len(members) == 14 and {m["source_group"] for m in members} == set(groups),
-        "Wrong training membership",
+        len(members) == 12
+        and [m["file"] for m in members] == ids
+        and {m["source_group"] for m in members} == groups
+        and [r["field"] for r in heldout] == audit["unchanged_test_ids"],
+        "Changed clean membership",
     )
-    expect(
-        not ({m["source_group"] for m in members} & {m["source_group"] for m in heldout}),
-        "Engineering acquisition leakage",
-    )
-    hashes = [m["sha256"] for m in members] + [m["source_sha256"] for m in heldout]
-    expect(len(set(hashes)) == len(hashes), "Duplicate source field or test image in calibration")
     args.output.mkdir(parents=True, exist_ok=False)
+    shutil.copyfile(args.audit, args.output / "split-audit.json")
     train, test = [], []
     for i, m in enumerate(members):
         path = args.training / m["file"]
@@ -142,7 +153,9 @@ def prepare(args):
     write(
         args.output / "inputs.json",
         {
-            "variant": "stardist-versatile-fluo-320-fixed-repeat-v1",
+            "variant": CANDIDATE,
+            "split_audit_sha256": SPLIT_AUDIT,
+            "split_policy_sha256": SPLIT_POLICY,
             "graph_sha256": GRAPH,
             "placement_sha256": receipt,
             "policy_sha256": POLICY_HASH,
@@ -152,6 +165,7 @@ def prepare(args):
             "readout": test,
         },
     )
+    prepared(args.output, sha(args.output / "inputs.json"))
 
 
 def load_tensor(root, item):
@@ -173,13 +187,39 @@ def prepared(root, identity):
     expect(sha(path) == identity, "Different input receipt")
     gate = read(path)
     expect(
-        gate["sources_sha256"] == SOURCES
+        gate["variant"] == CANDIDATE
+        and gate["split_audit_sha256"] == SPLIT_AUDIT
+        and gate["split_policy_sha256"] == SPLIT_POLICY
+        and gate["sources_sha256"] == SOURCES
         and gate["readout_parity_sha256"] == ORIGINAL_PARITY
         and gate["policy_sha256"] == POLICY_HASH
-        and len(gate["calibration"]) == 14
-        and len(gate["readout"]) == 16,
-        "Different training or readout membership",
+        and len(gate["calibration"]) == 12
+        and len(gate["readout"]) == 16
+        and sha(root / "split-audit.json") == SPLIT_AUDIT,
+        "Different clean calibration or readout",
     )
+    audit = read(root / "split-audit.json")
+    clean = set(audit["clean_training_ids"])
+    records = [r for r in audit["rows"] if r["role"] == "readout" or r["id"] in clean]
+    actual = gate["calibration"] + gate["readout"]
+    expect(len(records) == len(actual) == 28, "Wrong checked split length")
+    for defined, staged in zip(records, actual):
+        expect(
+            defined["source_group"] == staged["source_group"]
+            and defined["source_sha256"] == staged["source_sha256"]
+            and defined["id"] == staged["id"]
+            and defined["staged_npy_sha256"] == staged["input_sha256"],
+            "Wrong training or readout identity",
+        )
+        load_tensor(root, staged)
+    for k in (
+        "source_sha256",
+        "full_pixels_sha256",
+        "crop_pixels_sha256",
+        "normalized_sha256",
+        "staged_npy_sha256",
+    ):
+        expect(len({r[k] for r in records}) == 28, "Aliased calibration or readout: " + k)
     return gate
 
 
@@ -192,13 +232,16 @@ def generate(inputs_digest):
     expect(sha(Path("/model/optimized.onnx")) == GRAPH, "Different model")
     report = {
         "status": "started",
+        "candidate": CANDIDATE,
+        "split_audit_sha256": SPLIT_AUDIT,
+        "model_version": "0002",
         "graph_sha256": GRAPH,
         "inputs_sha256": inputs_digest,
         "placement_sha256": gate["placement_sha256"],
     }
     try:
         calibration = [load_tensor(inputs, r) for r in gate["calibration"]]
-        model = ktc.ModelConfig(32804, "0001", "720", onnx_model=onnx.load("/model/optimized.onnx"))
+        model = ktc.ModelConfig(32804, "0002", "720", onnx_model=onnx.load("/model/optimized.onnx"))
         produced = model.analysis(
             {"fluorescence": calibration}, threads=2, output_dir=str(out / "kneron_flow")
         )
@@ -350,8 +393,26 @@ def quantize(args):
 
 def readout(args):
     bie_result = read(args.bie / "worker.json")
+    expect(
+        bie_result.get("candidate") == CANDIDATE
+        and bie_result["split_audit_sha256"] == SPLIT_AUDIT,
+        "Unqualified calibration identity",
+    )
     digest = sha(args.inputs / "inputs.json")
     bie_sha = sha(args.bie / "stardist_fixed_repeat.bie")
+    precision = read(args.bie / "kneron_flow/model_fx_report.json")
+    bits = {
+        k: precision["kdp720/" + k + " bitwidth"]
+        for k in ("input", "output", "cpu", "datapath", "weight")
+    }
+    original = precision["kdp720/bie"]
+    expect(
+        Path(original).name == original
+        and sha(args.bie / "kneron_flow" / original) == bie_sha
+        and set(bits.values()) == {"int8"}
+        and bie_sha != BAD_BIE,
+        "Wrong BIE bits, returned artifact, or disallowed calibration",
+    )
     expect(
         read(args.bie / "work/launch.json")["returncode"] == 0
         and bie_result["status"] == "bie_generated"
@@ -363,6 +424,10 @@ def readout(args):
     prepared(args.inputs, digest)
     out = args.output.resolve()
     ident = {
+        "candidate": CANDIDATE,
+        "split_audit_sha256": SPLIT_AUDIT,
+        "precision": bits,
+        "precision_report_sha256": sha(args.bie / "kneron_flow/model_fx_report.json"),
         "inputs_sha256": digest,
         "graph_sha256": GRAPH,
         "bie_sha256": bie_sha,
@@ -405,6 +470,27 @@ def score_bie(args):
         result["graph_sha256"] == GRAPH and result["readout_parity_sha256"] == ORIGINAL_PARITY,
         "Wrong readout model or source",
     )
+    digest = sha(args.inputs / "inputs.json")
+    gate = prepared(args.inputs, digest)
+    generated = read(args.generation / "worker.json")
+    actual_bie = sha(args.generation / "stardist_fixed_repeat.bie")
+    fpath = args.generation / "kneron_flow/model_fx_report.json"
+    physical_bits = read(fpath)
+    expect(
+        result["candidate"] == CANDIDATE
+        and result["split_audit_sha256"] == SPLIT_AUDIT
+        and actual_bie == result["bie_sha256"] == generated["bie_sha256"]
+        and actual_bie != BAD_BIE
+        and generated["inputs_sha256"] == digest == result["inputs_sha256"]
+        and generated["candidate"] == CANDIDATE
+        and sha(fpath) == result["precision_report_sha256"]
+        and set(result["precision"].values()) == {"int8"}
+        and all(
+            physical_bits["kdp720/" + k + " bitwidth"] == v for k, v in result["precision"].items()
+        )
+        and sha(args.generation / "kneron_flow" / physical_bits["kdp720/bie"]) == actual_bie,
+        "Unverified BIE, precision or splits",
+    )
     result["rows"] = [read(args.bie / f"field-{i:02d}.json") for i in range(16)]
     expect(
         all(
@@ -412,6 +498,13 @@ def score_bie(args):
             for i, r in enumerate(result["rows"])
         ),
         "Wrong readout ordering or BIE",
+    )
+    expect(
+        all(
+            r["input_sha256"] == i["input_sha256"] and r["id"] == i["id"]
+            for r, i in zip(result["rows"], gate["readout"])
+        ),
+        "Field input differs from sealed readout",
     )
     q = policy()["quantized"]
     output = []
@@ -505,10 +598,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     stages = parser.add_subparsers(dest="phase", required=True)
     for name, params in (
-        ("prepare", ("placement", "training", "parent", "output")),
+        ("prepare", ("placement", "training", "parent", "audit", "output")),
         ("quantize", ("placement", "model", "inputs", "output")),
         ("readout", ("bie", "inputs", "output")),
-        ("score", ("root", "parent", "bie", "output")),
+        ("score", ("root", "parent", "generation", "inputs", "bie", "output")),
     ):
         sub = stages.add_parser(name)
         for p in params:

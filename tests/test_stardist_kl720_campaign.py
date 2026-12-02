@@ -64,3 +64,55 @@ def test_fixed_repeat_group_kernel_keeps_channels_and_spatial_order(monkeypatch)
     original.ir_version = 7
     actual = block_result([conv], [weight], x, (1, 3, 4, 4), original)
     np.testing.assert_array_equal(actual, x.repeat(2, axis=2).repeat(2, axis=3))
+
+
+def test_split_gate_rejects_duplicate_effective_pixels_with_distinct_source_files(
+    tmp_path, monkeypatch
+):
+    monkeypatch.syspath_prepend(str(path.parent))
+    import stardist_bie as pilot
+
+    split = [
+        {
+            "id": str(i),
+            "role": "calibration" if i < 12 else "readout",
+            "source_group": "train" if i < 12 else "test",
+            "source_sha256": f"file-{i}",
+            "full_pixels_sha256": f"full-{i}",
+            "crop_pixels_sha256": f"crop-{i}",
+            "normalized_sha256": f"normalized-{i}",
+            "staged_npy_sha256": f"tensor-{i}",
+        }
+        for i in range(28)
+    ]
+    split[12]["normalized_sha256"] = split[0]["normalized_sha256"]
+    pilot.write(
+        tmp_path / "split-audit.json",
+        {"rows": split, "clean_training_ids": [r["id"] for r in split[:12]]},
+    )
+    monkeypatch.setattr(pilot, "SPLIT_AUDIT", pilot.sha(tmp_path / "split-audit.json"))
+    data = [
+        {
+            "id": r["id"],
+            "source_group": r["source_group"],
+            "source_sha256": r["source_sha256"],
+            "input_sha256": r["staged_npy_sha256"],
+        }
+        for r in split
+    ]
+    pilot.write(
+        tmp_path / "inputs.json",
+        {
+            "variant": pilot.CANDIDATE,
+            "split_audit_sha256": pilot.SPLIT_AUDIT,
+            "split_policy_sha256": pilot.SPLIT_POLICY,
+            "sources_sha256": pilot.SOURCES,
+            "readout_parity_sha256": pilot.ORIGINAL_PARITY,
+            "policy_sha256": pilot.POLICY_HASH,
+            "calibration": data[:12],
+            "readout": data[12:],
+        },
+    )
+    monkeypatch.setattr(pilot, "load_tensor", lambda root, row: None)
+    with pytest.raises(ValueError, match="Aliased calibration"):
+        pilot.prepared(tmp_path, pilot.sha(tmp_path / "inputs.json"))
