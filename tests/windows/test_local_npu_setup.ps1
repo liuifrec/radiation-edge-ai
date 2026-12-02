@@ -60,6 +60,10 @@ print(json.dumps({"argv": sys.argv[1:], "python": sys.executable,
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated test GUI environment.' }
     [IO.File]::WriteAllText((Join-Path $gui 'radedge-workspace.txt'), 'Radiation Edge AI research workspace')
     $guiPython = Join-Path $gui 'Scripts\python.exe'
+    # Nested venvs inherit base Python's site packages, which can differ from the caller's.
+    # Establish the healthy fixture before measuring whether setup reuses it.
+    & $guiPython -m pip install 'numpy>=1.23' 'Pillow>=9'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the temporary GUI test dependencies.' }
     $packagesBefore = @(& $guiPython -m pip freeze)
     foreach ($name in @('nasa39', 'plus')) {
         [IO.Directory]::CreateDirectory((Join-Path $data "envs\$name")) | Out-Null

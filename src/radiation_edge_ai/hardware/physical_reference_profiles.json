@@ -1,5 +1,14 @@
 {
   "nasa-53bp1-r1-v2": {
+    "installed_research_smoke": {
+      "commit": "8f4da80baae67841e86b30b4717fa1680c588c0d",
+      "receipt": "research_runs/13eba740c6ea4ab29cc0d3291692c80d/receipt.json",
+      "receipt_sha256": "b008df5d1eb6b38a12f38eba5c8ee4ede4eb83e4a7887b7bc8146608f4f6d648",
+      "deployed_reference_check": "scratch/installed_kl720_campaign_20261202_r01/r1_deployed_reference.json",
+      "check_sha256": "2a4740cd649aff3d58249c744cfba9c4454e36375773777b4588e156d2e5be5e",
+      "model_uploads": 1,
+      "verified_replies": 1
+    },
     "biological_accuracy": "Physical sample MAE was 0.7922 foci/nucleus against the NASA reference, with direction agreement on 10/11 contrasts.",
     "independent_source_validation": "Historical frozen evaluation on three held-out biological sources, 22 bags and 11 contrasts.",
     "physical_performance": {
@@ -12,6 +21,15 @@
     }
   },
   "dnai-fiber-v3": {
+    "installed_research_smoke": {
+      "commit": "8f4da80baae67841e86b30b4717fa1680c588c0d",
+      "receipt": "research_runs/8deca314a7a84995af2a824dadd963d3/receipt.json",
+      "receipt_sha256": "fd178c132bd179208adebd9bae92085f0e6d04b768152965b3fd34c870dffb8d",
+      "deployed_reference_check": "scratch/installed_kl720_campaign_20261202_r01/dnai_deployed_reference.json",
+      "check_sha256": "40bb9a9e14b29ac9a9b0f003dee5301613be5a18055d0431838ea1245f144cfd",
+      "model_uploads": 1,
+      "verified_replies": 9
+    },
     "biological_accuracy": "Accuracy against population-level human fiber annotations remains unqualified. The three-field study compared counts, matched instances and morphology against FP512.",
     "independent_source_validation": "Broader fiber-level biological validation remains open.",
     "physical_performance": {
@@ -24,6 +42,15 @@
     }
   },
   "spotiflow/general@full_int16_transport": {
+    "installed_research_smoke": {
+      "commit": "8f4da80baae67841e86b30b4717fa1680c588c0d",
+      "receipt": "research_runs/6047042f6d514c80810b8fc60c158754/receipt.json",
+      "receipt_sha256": "e829e9d9ce0ec1bba4802ecfe1cbfdda11b0b70196226bb8e7ee0824443f6a25",
+      "deployed_reference_check": "scratch/installed_kl720_campaign_20261202_r01/spot_deployed_reference.json",
+      "check_sha256": "bdf2b436f8f4d7c36c901c0bf6fd401876d85276eef800c42fa90c1d6de99e29",
+      "model_uploads": 1,
+      "verified_replies": 1
+    },
     "biological_accuracy": "Native NASA training-source bag MAE was 11.724 foci/nucleus.",
     "independent_source_validation": "Independent NASA 53BP1 counting accuracy remains unqualified.",
     "physical_performance": {
@@ -38,6 +65,15 @@
     }
   },
   "nasa-resnet18-female@neural16": {
+    "installed_research_smoke": {
+      "commit": "8f4da80baae67841e86b30b4717fa1680c588c0d",
+      "receipt": "research_runs/926b035bf9d14c8d81c1c20e9b769138/receipt.json",
+      "receipt_sha256": "a0b6f345f0cdc96a72500b936d6c59fdae8cd670b4bbc4e58a72718011293f04",
+      "deployed_reference_check": "scratch/installed_kl720_campaign_20261202_r01/resnet_deployed_reference.json",
+      "check_sha256": "f805b128fe2bafb1c57c67bb3dcee9bd4e490da43fca149e631f30c5cbbbeb89",
+      "model_uploads": 1,
+      "verified_replies": 1
+    },
     "biological_accuracy": "Known female development BIE sample MAE was 0.697980 foci/nucleus against the NASA references across 24 bags.",
     "independent_source_validation": "New-source confirmation pending. The 48 physical witnesses are training-role nuclei.",
     "physical_performance": {
