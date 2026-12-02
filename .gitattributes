@@ -18,3 +18,4 @@
 /docs/evidence/efficiency_20261202_*.csv text eol=lf
 /docs/evidence/efficiency_20261202_results.md text eol=lf
 /scripts/analysis/efficiency_mission.py text eol=lf
+/docs/reviewer_revision/*.csv text eol=lf
