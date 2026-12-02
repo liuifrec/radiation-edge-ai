@@ -551,6 +551,8 @@ class Workspace:
         self.progress.set(0)
         self.refresh.configure(state="disabled")
         self.selected()
+        if job.output:
+            self.scope_info.configure(text=f"Saving results to {job.output}")
         for box in self.selectors:
             box.configure(state="disabled")
         self.note(subprocess_command(job.argv))

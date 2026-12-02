@@ -116,7 +116,7 @@ artifact backup and a restoration check remain unconfirmed here. See
 ## Ordered next milestones
 
 1. Run the [Windows workspace](RESEARCH_WORKSPACE.md) with supported inputs and retain assay-level outputs, model identities and timing.
-2. Take the released MNFinder Attention model into one instrumented placement check. Its native micronucleus and primary-nucleus endpoints and ONNX fidelity are measured. The previous 240-second evaluation yielded no placement report. [Next deployment cycle](PLATFORM_DEVELOPMENT_ROADMAP.md#next-deployment-cycle)
+2. Use the instrumented MNFinder result to assess a separate implementation of its spatial replication and Softmax only if the original endpoints can be preserved. The complete report identified 25 CPU-listed operations. The full-neural gate blocks PTQ on the existing graph. [Candidate investigations](https://github.com/liuifrec/radiation-edge-ai/pull/63)
 3. Assemble the [methods manuscript](../manuscript/EVIDENCE_INDEX.md) from the public demonstrations and physically measured deployments.
 4. Develop the prospective RP using the [independent-source protocol](NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md). Preserve the [clipping analysis](NASA_RESNET18_SATURATION_20261130.md), precision failures and [measured simulator costs](NASA_RESNET18_CSIM_COST_20261130.md).
 
