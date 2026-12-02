@@ -231,6 +231,15 @@ def _cpu_node(name, stated_type, context):
                 and _numel(shapes.get(outputs[0])) == 1
                 and constants.get(inputs[1]) in ([0], [-1])):
             reason = "scalar_identity_gather"
+    elif op == "Tile" and len(inputs) == 2 and len(outputs) == 1:
+        # A fixed repeat on a feature tensor performs spatial upsampling. Historic
+        # contexts can omit geometry or have shape/constant data as the first input.
+        source_size = _numel(shapes.get(inputs[0]))
+        target_size = _numel(shapes.get(outputs[0]))
+        if (inputs[0] not in constants and inputs[0] not in shape_values
+                and source_size and target_size and target_size > source_size):
+            item.update(classification="neural_compute", reason="cpu_tile_expands_model_values")
+            return item
     if reason:
         item.update(classification="bookkeeping", reason=reason)
     elif op in NEURAL_OPS:
@@ -256,7 +265,7 @@ def _cpu_report(value, context):
     if not isinstance(value, str) or not value.strip():
         return [], False
     # The documented string groups exact node names under their ONNX type.
-    groups = list(re.finditer(r"(?:^|[\n;]\s*)([A-Za-z][A-Za-z0-9_]*):\s*", value))
+    groups = list(re.finditer(r"(?:^|(?:[\n;]|//)\s*)([A-Za-z][A-Za-z0-9_]*):\s*", value))
     if not groups or groups[0].start() != 0:
         return [], False
     nodes = []

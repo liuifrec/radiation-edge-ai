@@ -4,6 +4,7 @@ import argparse
 import gc
 import io
 import json
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -134,6 +135,9 @@ def compare(assets, raw_dir, out):
     if file_hash(graph_path) != prior["raw_onnx_sha256"]:
         raise ValueError("Unknown raw graph")
     out.mkdir(parents=True, exist_ok=False)
+    config = Path(os.environ.setdefault("YOLO_CONFIG_DIR", str(out.resolve() / "ultralytics-config")))
+    config.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("YOLO_AUTOINSTALL", "false")
     report = {
         "scope": "One registered training witness with two historical P3 width exceptions",
         "field": "seq1039",
