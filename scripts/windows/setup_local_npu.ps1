@@ -91,6 +91,7 @@ if errorlevel 1 (
 $commandBody = $commandBody -replace '\r?\n', [Environment]::NewLine
 $temporary = Join-Path $ReleaseRoot ('.activate-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($temporary) | Out-Null
+$activated = $false
 try {
     $newScript = Join-Path $temporary 'launch.ps1'
     $newCommand = Join-Path $temporary 'launch.cmd'
@@ -110,14 +111,21 @@ try {
     foreach ($pair in @(@($newScript, $stableScript), @($newCommand, $stableCommand), @($newReceipt, $activation))) {
         if (Test-Path -LiteralPath $pair[1]) {
             # Windows PowerShell 5.1 passes $null as an empty backup path to .NET.
-            $backup = Join-Path $temporary ([guid]::NewGuid().ToString('N') + '.previous')
+            $backup = Join-Path $temporary ([IO.Path]::GetFileName($pair[1]) + '.previous')
             [IO.File]::Replace($pair[0], $pair[1], $backup)
         } else {
             [IO.File]::Move($pair[0], $pair[1])
         }
     }
+    $activated = $true
 } finally {
-    if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force }
+    if (Test-Path -LiteralPath $temporary) {
+        if ($activated) {
+            Remove-Item -LiteralPath $temporary -Recurse -Force
+        } else {
+            Write-Warning "Launcher activation did not finish. Recovery files remain at $temporary."
+        }
+    }
 }
 
 if (-not $NoShortcut) {
