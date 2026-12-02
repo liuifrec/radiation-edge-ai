@@ -109,7 +109,9 @@ try {
     $receipt | ConvertTo-Json | Out-File -Encoding utf8 $newReceipt
     foreach ($pair in @(@($newScript, $stableScript), @($newCommand, $stableCommand), @($newReceipt, $activation))) {
         if (Test-Path -LiteralPath $pair[1]) {
-            [IO.File]::Replace($pair[0], $pair[1], $null)
+            # Windows PowerShell 5.1 passes $null as an empty backup path to .NET.
+            $backup = Join-Path $temporary ([guid]::NewGuid().ToString('N') + '.previous')
+            [IO.File]::Replace($pair[0], $pair[1], $backup)
         } else {
             [IO.File]::Move($pair[0], $pair[1])
         }
