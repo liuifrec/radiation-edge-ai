@@ -125,3 +125,29 @@ $capture = "$campaign\stardist_internal_capture_new"
 & $py -B scripts/analysis/score_stardist_features.py $optimized $cleanGeneration $cleanInputs $diagnosis $trainingReadout $metadata $capture "$campaign\stardist_internal_score_new.json"
 & $py -B scripts/analysis/score_stardist_features.py intervene $optimized $cleanGeneration $cleanInputs $diagnosis $trainingReadout $metadata $capture "$campaign\stardist_clean12_internal_score.json" "$campaign\stardist_stem_intervention_new.json"
 ```
+
+### One first-ReLU range pilot
+
+The standard KL720 wrapper in v0.33.1 drops its `quan_config` argument. Its lower-level `sys_flow.run.gen_fx_model` writes a supplied dictionary to `user_config.json`. The shipped SNR code maps a named operator to its output tensors and decodes per-channel scale/radix lists. A single lower-level pilot retained the default INT8 settings and requested the smallest radix change needed to cover the first-ReLU maximum in each of 32 channels across the 12 clean training fields. Thirteen channels retained radix 9, fifteen requested radix 8 and four requested radix 7. Each request retained its original scale. [Frozen pilot protocol](STARDIST_STEM_RANGE_V3.json) · [Kneron PTQ parameter reference](https://doc.kneron.com/docs/toolchain/quantization/1.2_Flow_and_Steps/)
+
+The generated BIE retained full neural placement, the original external I/O and all five nominal INT8 bitwidths. It emitted **radix 7 and scale 1.5410311 for every first-ReLU channel**. One scale and four radices matched individually. None of the 32 complete pairs or effective quantization steps matched. The emitted steps ranged from 0.687 to 83.06 times their requested values. All 32 training maxima were covered. The convolution before the ReLU acquired changed output, weight and bias codebooks. The following convolution acquired changed weight and bias codebooks in addition to its changed input domain. The BIE failed the prespecified isolation check. Its fieldwise accuracy is unmeasured. The four-field training readout, 16-field engineering readout, NEF and physical trials stopped at that gate. [Actual and requested channel values, descriptors and generation receipts](../src/radiation_edge_ai/hardware/stardist_screen.json)
+
+```powershell
+$graphDir = "$campaign\stardist_repeat_opt_01"
+$config = "$campaign\stardist_stem_range_config_new"
+$generation = "$campaign\stardist_stem_range_bie_new"
+$baselineMetadata = "$campaign\stardist_clean12_internal_metadata_01"
+$intervention = "$campaign\stardist_clean12_stem_intervention.json"
+& $py -B scripts/analysis/stardist_range_pilot.py prepare $graphDir $cleanGeneration $cleanInputs $baselineMetadata $intervention $config
+& $py -B scripts/analysis/stardist_range_pilot.py generate $graphDir $cleanInputs $config $generation
+& $py -B scripts/analysis/check_stardist_range_pilot.py descriptor "$graphDir\optimized.onnx" $cleanInputs "$cleanGeneration\stardist_fixed_repeat.bie" $baselineMetadata "$config\config.json" $generation "$campaign\stardist_stem_range_descriptor_new.json"
+```
+
+The next backend test uses a synthetic two-convolution graph with one named four-channel ReLU. Compare the emitted codebooks of an unconstrained control and a single configuration requesting four distinct radices. The FP32 fixture passed an analytical CPU test. The synthetic vendor comparison is pending. It uses one CPU, 3 GiB and an eight-minute limit. Run from the source checkout, with a new folder on the campaign drive.
+
+```powershell
+$probe = (Resolve-Path scripts/analysis/probe_kl720_named_range.py).Path
+$synthetic = New-Item -ItemType Directory "$campaign\synthetic_named_range_new"
+$image = 'sha256:2207d99c9f78deef90647a3da3047ec3f7942ec689385a586fee476f77e89041'
+docker run --rm --pull never --network none --cpus 1 --memory 3g --memory-swap 3g -v "${probe}:/probe.py:ro" -v "$($synthetic.FullName):/evidence" -w /tmp --entrypoint /usr/bin/timeout $image -k 10 480 /workspace/miniconda/bin/python -B /probe.py /evidence/results
+```

@@ -15,7 +15,8 @@
     "fixed_repeat_fp32": "Distinct constant-kernel replacement passed three isolated block proofs and matched all 13,516,800 ancestor output floats and every nuclear label on the 16 readout fields.",
     "fixed_repeat_ip": "Optimized FP32 preserved full bitwise parity with the parent ONNX. Fresh target-720 placement reported zero CPU nodes and 73.9706 estimated FPS.",
     "bie": "Clean default INT8 simulation finished on 16 fields after calibration on 12 pixel-disjoint training fields. 260 predicted vs 250 native nuclei, 243 matched at IoU >= 0.5, F1 0.95294, count drift 4%. One field passed every individual criterion. The first BIE was disqualified before readout for duplicated source pixels.",
-    "nef": "Blocked by clean INT8 BIE numerical and instance fidelity",
+    "first_relu_range_pilot": "The single training-derived named-range BIE was generated. Its actual first-ReLU grids matched 0 of 32 requested grids and adjacent weight/bias codebooks changed. Failed descriptor admission before training or engineering inference.",
+    "nef": "Default clean BIE failed fidelity. Named first-ReLU successor failed descriptor isolation before numerical readout.",
     "physical_kl720": "Blocked before NEF qualification",
     "cpu_warm_median_seconds_per_crop": 0.3068413999862969
   },
@@ -75,6 +76,12 @@
     "training_internal_capture": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_internal_capture_02/launch.json", "387878a5710944bd6df3698cabadc3ec4c326976e85316f1b1e227e8c50089ec"],
     "training_internal_score": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_internal_score.json", "0d9514f8a7da6bd74fe76959f3cf514eca615b10a1cc94c274ffa6119ecd7121"],
     "training_stem_intervention": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_stem_intervention.json", "2cefdb036e7d01ea4e9f7d7e313fd108caae3c404aff3c7d6424baf79796ed86"],
+    "named_constraint_sdk": ["scratch/installed_kl720_campaign_20261202_r01/stardist_kl720_constraint_schema_01/sdk.json", "28c7cd95e16417772261a49048ef66aab90f0d94ec5e78843744f2639b3a553d"],
+    "stem_range_config": ["scratch/installed_kl720_campaign_20261202_r01/stardist_stem_range_v3_config_01/config.json", "be9767690c95a46e64c1a91905a09f8edd79ed9b664cb560f3a19ace9e663791"],
+    "stem_range_preparation": ["scratch/installed_kl720_campaign_20261202_r01/stardist_stem_range_v3_config_01/preparation.json", "abe79c4d3b66086a1c046e9d18edd1f67ba61219c281880cbe8a32a912d60b81"],
+    "stem_range_bie": ["scratch/installed_kl720_campaign_20261202_r01/stardist_stem_range_v3_bie_01/stardist_stem_range.bie", "3bf57913acb02fece54c2ebdc7b0c4e76f8d1bb1547e92c819af14111187628a"],
+    "stem_range_generation": ["scratch/installed_kl720_campaign_20261202_r01/stardist_stem_range_v3_bie_01/worker.json", "ef5027600b385bd91a74e6dc1725218db30a60bba7dfe63aa1fff73f53e1bf8c"],
+    "stem_range_descriptor": ["scratch/installed_kl720_campaign_20261202_r01/stardist_stem_range_v3_descriptor.json", "21944e2b5df995b7648a77d92aa617032c00e97731384855079b5708f24827d9"],
     "comparison": [
       "scratch/mission_platform_v2/mnfinder/comparison-02/summary.json",
       "3c76aecf6611233f3ef33dd399dc6683d146eaf6350fbd87e39e55375872b26f"
