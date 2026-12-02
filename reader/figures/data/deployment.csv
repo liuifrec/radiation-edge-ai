@@ -1,0 +1,8 @@
+component,short_label,evidence,detail
+camera,Microscope and camera,proposed,Acquire aligned channels and scale on the selected instrument
+replay,Stored microscopy,replayed,Deliver archived input channels and target masks
+host,Host preparation,measured,Verify input files and prepare model tensors
+accelerator,USB KL720,measured,Upload the qualified neural graph and receive its outputs
+results,Local host results,measured,Reconstruct measurements and store QC and receipts
+packet,Local packet,measured,Build and verify a selective data packet
+transfer,Later transmission,proposed,Qualify the communications link on the target system

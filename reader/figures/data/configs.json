@@ -1,0 +1,103 @@
+{
+  "cpu_mission": {
+    "first_committed_slots": 4,
+    "model_onnx_sha256": {
+      "r1": "a65718a8f07d5bcd8707bae78d8f730d56047db21e575fa55ba5396adc49a07e",
+      "spotiflow": "02f77830ef524c9fe55a71ba2f4e3fe3cf4aeaf914123f256675dfd37b4bf7b4"
+    },
+    "packet_bytes": 36551,
+    "packet_sha256": "d38e77750c53e2396788e821d287185c1111ceb0369b1aa3a7365d9f858a8b31",
+    "physical_usb": false,
+    "raw_fluorescence_bytes": 539989,
+    "repeat": {
+      "matched_neural_arrays": 22,
+      "matched_overlays": 11,
+      "matched_packet_members": 6,
+      "matched_point_tables": 11
+    },
+    "supplied_target_mask_bytes": 329268
+  },
+  "historical_endpoints": {
+    "dnai_exact_windows": 27,
+    "r1_max_abs_vs_previous": 0.0,
+    "resnet_equal_packets": 48,
+    "spot_exact_words": 4128768
+  },
+  "historical_models": {
+    "dnai_v3": {
+      "model_id": 32769,
+      "model_version": 35624,
+      "nef_sha256": "4b3dfec9a61c99e186dd4b8482fa5b06e6a4958f325ed4a0db0546f1dcab2bfc"
+    },
+    "r1": {
+      "model_id": 32770,
+      "model_version": 35625,
+      "nef_sha256": "d04f02855a8a82ae7cb5ff48af91eee69c341142d1097469890385bd23ee097b"
+    },
+    "resnet18_neural16": {
+      "model_id": 32783,
+      "model_version": 1,
+      "nef_sha256": "7f1843a62bb5244048f4df977051b6795f7a39320c6be890cc0fdd9a7f92d4ba"
+    },
+    "spotiflow_general": {
+      "model_id": 32821,
+      "model_version": 1,
+      "nef_sha256": "dda7486fb693702ec784f3648d20ed195499bc5b038f5ecb72a9856d9a004ca1"
+    }
+  },
+  "physical_mission_outcome": "passed",
+  "physical_mission_plan": "db958f96d46a9d0a5ace093e9f5858d9663ca13183e20c5ebdface1f8b93d4a1",
+  "physical_mission_routes": {
+    "r1": {
+      "backend_references_sha256": {
+        "cpu": "eefb334b202284199ae2bafb7b1aed3e3702766336ed182ad3f37b34a9f3da6b",
+        "kl720": "2514077193248ed96b25c51a3b42b51716c732b684a8016797d13743bb93b55f"
+      },
+      "manifest_sha256": "143e58e9c5d31e3c025609e741d876bc3b1646eeaedf4453bc1b22fca09087e9",
+      "model": "nasa-53bp1-r1-v2"
+    },
+    "spot": {
+      "backend_references_sha256": {
+        "cpu": "3ac75c63e8a95af60efab2653a7d3e8c9c3105561399b69f5dc50bf1f1dbf4bc",
+        "kl720": "d9e8760261c263e256e79181353888b3a3290151e26b03b1ae6e6c788f4665a0"
+      },
+      "manifest_sha256": "08b3697dade24c65b556550870f6d068cb03255444e1b930eb606150d34e9e0e",
+      "model": "spotiflow/general@full_int16_transport"
+    }
+  },
+  "precision": {
+    "architecture": "resnet18",
+    "audit_sha256": "4f9dd6f061586840636de0aa4292944f880bef6325e4f0dcc0f90f7aa571bf20",
+    "bie_sha256": "3f654f267ae280f27d6aaf6715b32af4285c5de6f4eb13c844e02e70f2f69c9b",
+    "fold": "fold_female_role",
+    "int8_comparison_sha256": "4f8efacd1f5bd3223deb08319f37d72ea2604029f0ddc29880d52483cef75146",
+    "model_id": 32783,
+    "model_training_checkpoint_sha256": "85b595d9311ea25d2ffe19130a183065164079ef36518e0dee5d5ce52d347eec",
+    "model_version": "0001",
+    "neural16_comparison_sha256": "b621663167bd60272b84e2e5a279251b28b4e79d3a28d621713768d671179736",
+    "optimized_onnx_sha256": "afb362866af2f61d51e7aae17ae11e262c4a551f790acf8ff8e7c104aa00573a",
+    "policy_sha256": "94a7ba514a32676c32b30f745faab5c037b729de89e3c8d29d5e854ffe656cc8",
+    "scope": "known_female_development_regression",
+    "source_onnx_sha256": "277ba0acd6c9e17200948d8f979cabe4fc56069b0e3885c7854d244667a706a2",
+    "standard_bie_sha256": "2428c60742e862f3bc3b6a6831284a3afa2b9e4db652fa760f331e3500bbea2f",
+    "units": "foci/nucleus"
+  },
+  "spot_example": {
+    "CPU": {
+      "model": "spotiflow/general@full_int16_transport",
+      "nef_sha256": null,
+      "onnx_sha256": "02f77830ef524c9fe55a71ba2f4e3fe3cf4aeaf914123f256675dfd37b4bf7b4",
+      "plan_sha256": "1f95c3309546e53b57f009cef503bc92d3a752d7c7462f633ca101845922a6df",
+      "receipt_sha256": "d18a822f7a93d1b0cae479acadac3322a9b60a3fb08528ebee5515c74e88a0b2",
+      "threshold": 0.49999999999999994
+    },
+    "KL720": {
+      "model": "spotiflow/general@full_int16_transport",
+      "nef_sha256": "dda7486fb693702ec784f3648d20ed195499bc5b038f5ecb72a9856d9a004ca1",
+      "onnx_sha256": null,
+      "plan_sha256": "5e2d92973d1f74b08f2c81ff6f4f0fc64120cbce13f2309ee9118247f016ec97",
+      "receipt_sha256": "2ff85e133d793ed940087e7d6acdb3eca443a9bd4e65f45ff900eecdca8f8257",
+      "threshold": null
+    }
+  }
+}
