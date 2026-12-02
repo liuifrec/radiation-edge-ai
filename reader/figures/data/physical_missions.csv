@@ -1,0 +1,5 @@
+backend,mode,scheduled,submitted,simulated_unavailable,model_loads,model_switches,model_uploads,input_bytes_across_events,packet_bytes,packet_sha256,deadline_misses,through_packet_s
+cpu,complete,6,5,1,3,2,0,327889,2240,2d598437941e927074184a345fb2ea1628f6ef7e5c8a9ba8b2f1341f3c9df401,0,15.2897867
+cpu,interrupted,6,5,1,3,2,0,327889,2240,2d598437941e927074184a345fb2ea1628f6ef7e5c8a9ba8b2f1341f3c9df401,0,14.6653378
+kl720,complete,6,5,1,3,2,3,327889,2220,8ac4502d5d4ac89c4d921b44d2948d0a91e961a9100af3017a55c04d308fa9dc,0,15.6074681
+kl720,interrupted,6,5,1,3,2,3,327889,2220,8ac4502d5d4ac89c4d921b44d2948d0a91e961a9100af3017a55c04d308fa9dc,0,16.4323543

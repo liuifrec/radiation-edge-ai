@@ -1,0 +1,49 @@
+{
+  "figures": {
+    "figure-1": {
+      "json_sha256": "d7a14bbefe5c7f3a628d51efe9541174f1cafa63a0785e15c2b32c0254b868d2",
+      "pdf_sha256": "fda69ca3c03414ebd61c3eb3ee1e2399c2f7d0f30b4eb6a95dbdb8df0e30c897",
+      "png_sha256": "dee89b2d58ef9a0cbe51656cde48d0f0788bf4ba93a6ce1b449b087332e87d90",
+      "scientific_sha256": "528107f01d786a4b12c32371e9be4895c0f2f61fd5dd9f6be838861f9c0fa45e"
+    },
+    "figure-2": {
+      "json_sha256": "7b31b08800d4bbf623e0f44d558152b3f1bb5a9d6c1e2848fca8d1f8c082915c",
+      "pdf_sha256": "d2fe9a975693fddf93bf3480e2487efe906a645728e5693d5c4f1d2b3b340b9f",
+      "png_sha256": "109c556358b228bcf9cfc123071bee35341b39fa34386436f765071ed4d87740",
+      "scientific_sha256": "c67f20645fc61770c2355c0f097affc0a4834e90e48f10e68c085060c81fee04"
+    },
+    "figure-3": {
+      "json_sha256": "03951d532ac12b069a136e9e86647fe18fb1befe55e70c04dfc2ac5ecf584992",
+      "pdf_sha256": "21c82ce57662b6572af87b39ed1026582cb1a0c7a5d6c0a0aa0b90660d73af85",
+      "png_sha256": "84fdd3a4920ff0b7da3565d1c84ef48194bdc1bc56643f367a92d73e3a0e4d26",
+      "scientific_sha256": "50ef9d155ff7c44baa6b4d055e6a4fe3cdc9c1143798de5ad211817ccd58d5cf"
+    },
+    "figure-4": {
+      "json_sha256": "70444c55cc5f660eb4e642e1c4c65dc4831a6e2fdfcd20a5dc92dbfb63d4d437",
+      "pdf_sha256": "4cd89b7317bf92eae82741567b2ce9571a9cc26c766ab74c5a7eed9f75ae061f",
+      "png_sha256": "4d4f24d71ce7015cb16c657f704c25e69d32e1f10540e30b66206b3991aeb78b",
+      "scientific_sha256": "8e7d8df1c6648f6679d479203cd861dd0a525e1d98f23b1605640733f42319b3"
+    },
+    "figure-5": {
+      "json_sha256": "c22986917d9cc458d41d0a12d61fc7b10062ded7b84f082b2d7273b4c0eb5d3a",
+      "pdf_sha256": "63632becef405db711a9c22c0a73915fdb9f7495158b0bc1a75f0982b370f775",
+      "png_sha256": "3a0c5872b6b190a50d0a386d46a18c2c2502668a336c270e792a5717fe920f76",
+      "scientific_sha256": "1195a763e9d6a00d5d6b2de08751c85c3f2464d1e39591b1b038d765895526f0"
+    },
+    "figure-6": {
+      "json_sha256": "931dd536bab83050b88abaaa06fd0aee247a630918c5236f302b6e2f5a69db1e",
+      "pdf_sha256": "993f4b520aea387a596ce049634b8cd009c756e5556104c45e6934044b57cc73",
+      "png_sha256": "cdeae01446f3a4ba76223a10cf52e3c87529eb5d48dcbaee8db4502278aed9b2",
+      "scientific_sha256": "2e3d8eb26f5ac36f5d37b83662a1fd485e466448fbceedf549ceb5fabb7e74cc"
+    }
+  },
+  "render_environment": {
+    "backend": "Agg",
+    "font": "Matplotlib bundled DejaVu Sans",
+    "freetype": "2.14.3",
+    "matplotlib": "3.11.1",
+    "platform": "Windows-10-10.0.26300-SP0 AMD64",
+    "python": "3.11.16",
+    "source_date_epoch": "1796169600"
+  }
+}
