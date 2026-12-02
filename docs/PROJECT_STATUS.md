@@ -2,7 +2,7 @@
 
 **Updated December 2, 2026 (Japan time).** The immediate priority is ordinary microscopy acquisition on the local KL720 through the Windows application. Select a model, submit compatible images and retrieve measurements, overlays and a physical execution receipt. [Operator instructions](RESEARCH_WORKSPACE.md)
 
-The local setup command stages a committed application outside development worktrees, creates an everyday launcher and desktop shortcut, and reuses the managed GUI environment. The workspace saves per-pipeline selections, runtime paths and recent results. These installation and usability changes preserve the four existing model contracts. The next MNFinder placement probe adds retained stage and resource diagnostics; its proprietary compiler run remains pending on the configured workstation. [Setup and updates](WINDOWS_LOCAL_SETUP.md) · [MNFinder probe](MNFINDER_PUBLIC_MICRONUCLEI.md#instrumented-placement-probe)
+The installed Windows application passed all four registered examples on KL720 0xAA06244C. Four uploads produced 12 verified replies. Named examples preserve acquisition metadata and can be previewed or replaced with compatible research images. A separate two-nucleus R1 batch used one resident model per backend. [Installed results and timings](INSTALLED_KL720_ACCEPTANCE_20261202.md) · [Setup and updates](WINDOWS_LOCAL_SETUP.md)
 
 Two physical ResNet18 reference panels produced
 96 exact signed outputs, with all 48 response packets identical across runs.
@@ -116,7 +116,7 @@ artifact backup and a restoration check remain unconfirmed here. See
 ## Ordered next milestones
 
 1. Run the [Windows workspace](RESEARCH_WORKSPACE.md) with supported inputs and retain assay-level outputs, model identities and timing.
-2. Take the released MNFinder Attention model into one instrumented placement check. Its native micronucleus and primary-nucleus endpoints and ONNX fidelity are measured. The previous 240-second evaluation yielded no placement report. [Next deployment cycle](PLATFORM_DEVELOPMENT_ROADMAP.md#next-deployment-cycle)
+2. Use the instrumented MNFinder result to assess a separate implementation of its spatial replication and Softmax only if the original endpoints can be preserved. The complete report identified 25 CPU-listed operations. The full-neural gate blocks PTQ on the existing graph. [Candidate investigations](https://github.com/liuifrec/radiation-edge-ai/pull/63)
 3. Assemble the [methods manuscript](../manuscript/EVIDENCE_INDEX.md) from the public demonstrations and physically measured deployments.
 4. Develop the prospective RP using the [independent-source protocol](NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md). Preserve the [clipping analysis](NASA_RESNET18_SATURATION_20261130.md), precision failures and [measured simulator costs](NASA_RESNET18_CSIM_COST_20261130.md).
 

@@ -66,18 +66,14 @@ For a physical batch, select a **fresh output directory** and explicitly add `--
 
 ### Run a registered example through the application
 
-From the reviewed checkout, start the workspace and choose the row below. Example paths are relative to `D:\radiation-edge-ai-data` on the configured workstation. Use **Research inputs**, **KL720 USB**, select the indicated CSV and choose **Run assay**. You can supply another CSV that meets the same input contract.
+Open the **Radiation Edge AI** shortcut. Choose a pipeline, **Research inputs**, and **KL720 USB**. Under **Research input**, select the named example below. The workspace verifies the registered manifest and image hashes under the active data root and prepares a one-acquisition CSV in `research_manifests/registered`. Choose **Preview input** to inspect it, then **Run assay**. Choose **Custom input** to import your own compatible images, folder or manifest.
 
-```powershell
-.\scripts\windows\start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data
-```
-
-| Pipeline selection | Example acquisition manifest | Result to inspect in Measurements |
+| Pipeline selection | Named example | Result to inspect in Measurements |
 | --- | --- | --- |
-| NASA R1 v2 | `scratch/lssr_methods_20261201_rc01/r1.csv` | Per-nucleus latent burden and sample means |
-| ResNet18 INT16 | `scratch/lssr_methods_20261201_rc01/resnet.csv` | Female-fold per-nucleus latent burden and sample means |
-| Spotiflow general | `scratch/local_kl720_application_20261202_r01/spot_inputs/panel.csv` | Whole-crop and masked target counts, point overlay, and the case's `points.csv` |
-| DNAi v3 | `scratch/local_kl720_application_20261202_r01/dnai_inputs/registered_panel.csv` | Valid fiber counts and tract overlays, with per-fiber lengths and ratios in the case's `fibers.csv` |
+| NASA R1 v2 | Registered training nucleus · `BPSR1V2D_01501` | Per-nucleus latent burden and sample mean |
+| ResNet18 INT16 | Registered training nucleus · `BPSR1V2D_01501` | Female-fold per-nucleus latent burden and sample mean |
+| Spotiflow general | Registered target nucleus · `BPSR1V2D_02983` | Whole-crop count, count for target label 5, point overlay and `points.csv` |
+| DNAi v3 | Registered RGB fiber field · `1__tile_4` | Nine windows reconstructed into one field, valid fiber count, tract overlay, lengths and ratios in `fibers.csv` |
 
 The output path appears in the confirmation before upload. After the run, **Show export files** opens that directory under `research_runs`. Reopen it with **Open result folder…**. The historical November 20 Spotiflow launcher is used only for its frozen reference panel.
 

@@ -8,6 +8,10 @@ A ground-based multi-model edge AI platform for quantitative radiation microscop
 
 Researchers can run local measurements with explicit assay and backend identities, inspect scientific outputs and trace each result to its inputs and model. The paper can report current public-data accuracy and measured deployment fidelity within each named population. A prospective RP can build on these results before a source-independent study is complete.
 
+## Installed application evidence, December 2
+
+The shortcut launched the committed Windows application for four authenticated examples. Four uploads, 12 verified replies, endpoint agreement, and the paired CPU/KL720 timing are recorded with their input membership and device identity. These observations establish deployed workflow agreement on the named witnesses. [Measurements, limits and reproduction](../docs/INSTALLED_KL720_ACCEPTANCE_20261202.md)
+
 ## December 1 methods evidence map
 
 | Figure | Evidence and membership | Scope |
