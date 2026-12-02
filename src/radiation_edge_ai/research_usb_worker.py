@@ -134,8 +134,7 @@ def decode(kp, response, model_key, outputs):
     return np.concatenate(values, axis=1) if model_key == SPOT else values[0]
 
 
-def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
-    model_key = plan["model"]
+def load_resident(kp, group, nef, model_key, state, spot_smoke=None):
     tic = perf_counter()
     (model,) = kp.core.load_model(group, nef).models
     state.update(model_uploads=1, load_ms=(perf_counter()-tic)*1000, model_id=int(model.id), version=int(model.version))
@@ -152,31 +151,45 @@ def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
         state["descriptor_diagnostic_repr"] = repr(raw)
         raise
     node = loaded_contract(kp, model, model_key, spot_smoke, state["descriptors"])
+    return model, node
+
+
+def exchange(kp, group, model_key, model, node, x, index, item, out, state, *, started=None,
+             expected_packed_sha256=None):
+    start = perf_counter() if started is None else started
+    packed = (neural16.input_buffer(x) if model_key == RESNET16 else usb.pack_kl720_input(kp, node, x)[0])
+    if expected_packed_sha256 is not None:
+        checked(hashlib.sha256(packed).hexdigest() == expected_packed_sha256, "Packed input differs")
+    request = kp.GenericDataInferenceDescriptor(model_id=model.id, inference_number=index,
+              input_node_data_list=[kp.GenericInputNodeData(buffer=packed)])
+    sent = perf_counter()
+    kp.inference.generic_data_inference_send(group, request)
+    state["physical_execution"] = True
+    state["submitted"] = index + 1
+    received = kp.inference.generic_data_inference_receive(group)
+    done = perf_counter()
+    raw = usb.record_raw_receive(received, out/f"{index:05d}.bin", index)
+    header = raw["header"]
+    state["last_received"] = {"item_id":item["item_id"], "index":index, "raw":raw}
+    checked(all(int(header[k]) == v for k,v in {"product_id": 0x720, "inference_number": index,
+            "crop_number": 0, "num_output_node": len(model.output_nodes)}.items()), "Unexpected response header")
+    result = decode(kp, received, model_key, model.output_nodes)
+    filename = f"output-{index:05d}.npy"
+    np.save(out/filename, result, allow_pickle=False)
+    state["rows"].append({"item_id": item["item_id"], "tensor_sha256": item["tensor_sha256"],
+                         "packed_sha256": hashlib.sha256(packed).hexdigest(), "raw": raw,
+                         "output": filename, "output_sha256": sha256_file(out/filename),
+                         "pack_and_stage_ms": (sent-start)*1000,"send_receive_ms": (done-sent)*1000,
+                         "worker_host_ms": (perf_counter()-start)*1000})
+
+
+def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
+    model_key = plan["model"]
+    model, node = load_resident(kp, group, nef, model_key, state, spot_smoke)
     for index, item in enumerate(plan["rows"]):
         start = perf_counter()
         x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)
-        packed = (neural16.input_buffer(x) if model_key == RESNET16 else usb.pack_kl720_input(kp, node, x)[0])
-        request = kp.GenericDataInferenceDescriptor(model_id=model.id, inference_number=index,
-                  input_node_data_list=[kp.GenericInputNodeData(buffer=packed)])
-        sent = perf_counter()
-        kp.inference.generic_data_inference_send(group, request)
-        state["physical_execution"] = True
-        state["submitted"] = index + 1
-        received = kp.inference.generic_data_inference_receive(group)
-        done = perf_counter()
-        raw = usb.record_raw_receive(received, out/f"{index:05d}.bin", index)
-        header = raw["header"]
-        state["last_received"] = {"item_id":item["item_id"], "index":index, "raw":raw}
-        checked(all(int(header[k]) == v for k,v in {"product_id": 0x720, "inference_number": index,
-                "crop_number": 0, "num_output_node": len(model.output_nodes)}.items()), "Unexpected response header")
-        result = decode(kp, received, model_key, model.output_nodes)
-        filename = f"output-{index:05d}.npy"
-        np.save(out/filename, result, allow_pickle=False)
-        state["rows"].append({"item_id": item["item_id"], "tensor_sha256": item["tensor_sha256"],
-                             "packed_sha256": hashlib.sha256(packed).hexdigest(), "raw": raw,
-                             "output": filename, "output_sha256": sha256_file(out/filename),
-                             "pack_and_stage_ms": (sent-start)*1000,"send_receive_ms": (done-sent)*1000,
-                             "worker_host_ms": (perf_counter()-start)*1000})
+        exchange(kp, group, model_key, model, node, x, index, item, out, state, started=start)
         if model_key == DNAI:
             if item["window_index"] == len(FIELD_OFFSETS) - 1:
                 print(json.dumps({"event":"progress", "item_id":item["field_id"],
@@ -185,18 +198,13 @@ def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
             print(json.dumps({"event":"progress","item_id":item["item_id"],"completed":index+1,"total":len(plan["rows"])}),flush=True)
 
 
-def run(args):
-    import_start = perf_counter()
-    import kp
-    plus_import_ms = (perf_counter()-import_start)*1000
-    root = args.data_root.resolve(strict=True)
-    plan, nef = checked_plan(root, args.plan, args.plan_sha256, args.model)
+def runtime_identity(kp, root, model):
     identity_start = perf_counter()
     plus_version = kp.core.get_version()
     checked(plus_version == "3.2.0" and sha256_file(Path(kp.__file__).parent/"lib/libkplus.dll") == DLL_SHA,
             "Unexpected PLUS version or DLL")
     plus_identity_ms = (perf_counter()-identity_start)*1000
-    if args.model == DNAI:
+    if model == DNAI:
         path, digest = catalogue()[DNAI]["artifacts"]["physical_replay"]
         archived = (root/path).read_bytes()
         checked(hashlib.sha256(archived).hexdigest() == digest, "Registered DNAi v3 replay changed")
@@ -208,6 +216,16 @@ def run(args):
     kn = int(str(smoke["device"]["kn_number"]), 0)
     firmware = smoke["system_info"]["firmware_version"]
     check_device(smoke["device"], smoke["system_info"], firmware, expected_kn=kn)
+    return plus_version, plus_identity_ms, smoke, kn, firmware
+
+
+def run(args):
+    import_start = perf_counter()
+    import kp
+    plus_import_ms = (perf_counter()-import_start)*1000
+    root = args.data_root.resolve(strict=True)
+    plan, nef = checked_plan(root, args.plan, args.plan_sha256, args.model)
+    plus_version, plus_identity_ms, smoke, kn, firmware = runtime_identity(kp, root, args.model)
     out = args.out.resolve()
     checked(root in out.parents and args.plan.resolve().parent != out, "Use a fresh output directory under the external root")
     out.mkdir(parents=True, exist_ok=False)
