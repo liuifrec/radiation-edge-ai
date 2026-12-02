@@ -88,3 +88,16 @@ def test_wrong_scientific_output_preserves_failed_event_in_denominator(tmp_path,
     receipt = json.loads((args.out/"receipt.json").read_bytes())
     assert (receipt["status"],receipt["completed"],receipt["expected"]) == ("failed",0,3)
     assert not json.loads((args.out/"events.jsonl").read_text())["success"]
+
+
+def test_offline_guard_does_not_attempt_io_and_reports_exact_events(monkeypatch):
+    from radiation_edge_ai import efficiency_offline
+    hooks = []
+    monkeypatch.setattr(efficiency_offline.sys, "addaudithook", hooks.append)
+    assert not efficiency_offline.install(False)["enabled"] and not hooks
+    report = efficiency_offline.install(True)
+    for name in ("socket.connect","socket.getaddrinfo","socket.sendto"):
+        with pytest.raises(RuntimeError,match="Network unavailable"):
+            hooks[0](name,())
+        assert report["blocked_calls"][name] == 1
+    hooks[0]("open",())

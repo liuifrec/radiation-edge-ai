@@ -9,7 +9,8 @@ from time import perf_counter
 from . import _kl720_worker as usb
 from . import research_usb_worker as transport
 from .audit_utils import sha256_file
-from .hardware.deployment_catalogue import catalogue
+from .hardware.deployment_catalogue import SPOT, catalogue
+from .efficiency_offline import install as install_guard
 from .hardware.spotiflow_transport import check_device
 
 
@@ -24,6 +25,10 @@ def run(args):
         raise ValueError("Physical schedule path, SHA256 or execution authorization differs")
     schedule = json.loads(spec_path.read_bytes())
     key = schedule["model"]
+    transport.checked(not args.offline_guard or (key == SPOT and schedule["offline_guard"] and schedule["interval_s"] > 0),
+                      "Physical offline guard is specific to paced Spot replay")
+    transport.checked(bool(schedule.get("offline_guard",False)) == args.offline_guard, "Offline execution policy differs")
+    guard = install_guard(args.offline_guard)
     if schedule["schema"] != "efficiency_usb_schedule_v1" or not schedule["requests"]:
         raise ValueError("Invalid physical event schedule")
     out = spec_path.parent / "transport"
@@ -33,7 +38,7 @@ def run(args):
     transport.checked(hashlib.sha256(nef).hexdigest() == digest, "Unregistered physical model")
     state = {"schema":"efficiency_usb_session_v1", "model":key, "nef_sha256":digest, "physical_execution":False,
              "model_uploads":0, "submitted":0, "received":0, "status":"started", "rows":[],
-             "schedule_sha256":args.spec_sha256}
+             "schedule_sha256":args.spec_sha256, "python_network_guard":guard}
     group = None
     try:
         tick = perf_counter()
@@ -90,4 +95,5 @@ if __name__ == "__main__":
     parser.add_argument("--spec-sha256", required=True)
     parser.add_argument("--port", type=int)
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--offline-guard", action="store_true")
     run(parser.parse_args())

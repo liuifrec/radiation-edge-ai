@@ -95,7 +95,7 @@ class Companion:
             raise RuntimeError("Companion ingestion failed") from self.error
 
 
-def alone(args):
+def alone(args, guard):
     from .efficiency_events import synchronize
     out = args.out.resolve()
     checked(args.data_root.resolve(strict=True) in out.parents, "Choose a fresh external output")
@@ -111,5 +111,6 @@ def alone(args):
     finally:
         end = resources()
         synchronize("end")
-        _json(out/"receipt.json",dict(worker.state,resident_start_resources=start,resident_end_resources=end))
+        _json(out/"receipt.json",dict(worker.state,resident_start_resources=start,resident_end_resources=end,
+                                     python_network_guard=guard))
     return worker.state

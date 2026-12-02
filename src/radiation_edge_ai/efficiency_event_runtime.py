@@ -45,11 +45,14 @@ class Runtime:
             for normalized, packed in zip(ref["tensor_bytes_sha256"], ref["packed_sha256"]):
                 requests.append({"event_id":event_id, "tensor_bytes_sha256":normalized, "packed_sha256":packed})
         spec = out / "usb_schedule.json"
-        _json(spec, {"schema":"efficiency_usb_schedule_v1", "model":args.model, "requests":requests})
+        _json(spec, {"schema":"efficiency_usb_schedule_v1", "model":args.model, "requests":requests,
+                     "offline_guard":args.offline_guard,"interval_s":args.interval_s})
         cmd = [str(args.plus_python.resolve(strict=True)), "-B", "-u", "-m", "radiation_edge_ai.efficiency_plus",
                "--data-root", str(args.data_root), "--spec", str(spec), "--spec-sha256", sha256_file(spec), "--execute"]
         if args.port is not None:
             cmd += ["--port", str(args.port)]
+        if args.offline_guard:
+            cmd.append("--offline-guard")
         self.log = (out/"plus.log").open("x", encoding="utf-8")
         try:
             self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log,

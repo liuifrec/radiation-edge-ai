@@ -13,6 +13,7 @@ from .audit_utils import sha256_file
 from .efficiency_event_clock import clock_ns as perf_counter_ns, resources
 from .efficiency_event_runtime import Runtime, scientific_event
 from .efficiency_reference import channels, checked, load_reference, verify_case
+from .efficiency_offline import install as install_guard
 from .hardware.deployment_catalogue import DNAI, NASA, RESNET16, SPOT
 from .research_batch import _exclusive, _json, _plan
 from .research_manifest import load_acquisitions
@@ -120,10 +121,13 @@ def run(args):
             and (not args.companion_only or args.companion_input)
             and (not args.companion_input or (args.model == SPOT and not args.resume and not args.stop_after)),
             "Companion trials require a frozen Spot manifest and an uninterrupted schedule")
+    checked(not args.offline_guard or (args.model == SPOT and args.interval_s > 0),
+            "The offline-operation check applies only to paced Spot replay")
+    guard = install_guard(args.offline_guard)
     if args.companion_only:
         checked(not args.execute, "Companion-only processing has no physical inference")
         from .efficiency_companion import alone
-        return alone(args)
+        return alone(args, guard)
     source_sha = sha256_file(source)
     checked(not args.input_sha256 or source_sha == args.input_sha256, "Acquisition membership changed")
     refs = load_reference(args.reference, args.reference_sha256, args.model, args.backend)
@@ -140,10 +144,10 @@ def run(args):
             "full_every":args.full_every, "clock":"system QPC on Windows; CLOCK_MONOTONIC elsewhere",
             "event_order":"round-robin in manifest order", "runtime":str(args.plus_python) if args.plus_python else None,
             "port":args.port, "dnai_limited_threads":args.dnai_limited_threads,
-            "companion_sha256":args.companion_sha256,
+            "companion_sha256":args.companion_sha256, "offline_guard":args.offline_guard,
             "software_sha256":{name:sha256_file(Path(__file__).with_name(name)) for name in
               ("efficiency_events.py","efficiency_event_runtime.py","efficiency_reference.py","efficiency_plus.py",
-               "efficiency_event_clock.py","efficiency_companion.py",
+               "efficiency_event_clock.py","efficiency_companion.py","efficiency_offline.py",
                "research_usb_worker.py","research_assay_batch.py","research_batch.py")}}
     out.mkdir(parents=True,exist_ok=args.resume)
     with _exclusive(out):
@@ -167,7 +171,8 @@ def run(args):
         attempt_dir = out/"attempts"/f"{attempt_no:03d}"
         attempt_dir.mkdir()
         subset = events[offset:offset+args.stop_after] if args.stop_after else events[offset:]
-        attempt = {"attempt":attempt_no, "host_pid":os.getpid(), "started_utc":utc(), "session_start_ns":perf_counter_ns()}
+        attempt = {"attempt":attempt_no, "host_pid":os.getpid(), "started_utc":utc(), "session_start_ns":perf_counter_ns(),
+                   "python_network_guard":guard}
         state["attempts"].append(attempt)
         state["status"] = "running"
         _json(receipt, state)
@@ -307,6 +312,7 @@ def parser():
     p.add_argument("--companion-input", type=Path)
     p.add_argument("--companion-sha256")
     p.add_argument("--companion-only", action="store_true")
+    p.add_argument("--offline-guard", action="store_true")
     p.add_argument("--full-every", type=int, default=1)
     p.add_argument("--stop-after", type=int)
     p.add_argument("--resume", action="store_true")
