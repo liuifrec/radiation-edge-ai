@@ -15,6 +15,10 @@ The protocol froze the readout and stage-specific acceptance criteria at `18ec94
 
 The reconstructed native masks reproduced every archived label pixel. The ONNX model returned the original count in each field. Against the public annotations, 187 of the 250 predicted nuclear instances matched 203 annotated nuclei at IoU ≥ 0.5. Original StarDist training includes Data Science Bowl imagery, with exact training membership unverified here. Weight redistribution terms were unavailable in the inspected archive. [Native scientific comparison and overlap notes](MNFINDER_PUBLIC_MICRONUCLEI.md)
 
+The vendor-optimized graph passed the same 16-field checks with the same maximum errors. The compiler then assigned 18 operations to CPU across three nearest-neighbor expansion blocks (nine reshapes, six tiles, three transposes). Its estimated 23.1695 FPS includes a graph with those assignments. The automated partition classifier returned unknown on the vendor’s combined list. The fresh report identifies every CPU operator by name and type. [Fixed replication protocol and original placement evidence](STARDIST_FIXED_REPEAT_V1.md)
+
+The alternative frozen at `e5c7c59` implements each 2× expansion with a constant all-one grouped transposed convolution. At all three registered feature shapes the original block and its replacement matched direct pixel repetition bitwise on 1,433,600 test values. On the full 16-field readout, every probability, every radial distance and every nuclear label reproduced the original ONNX outputs bitwise.
+
 ## Reproduce the two FP32 stages
 
 Run on the configured Windows host from the source checkout. The first command requires the existing TensorFlow/StarDist CPU environment, including the historical setuptools compatibility directory when needed. Supply a fresh output directory for each run. The original graph and parity report used by the pinned vendor experiment are identified in the catalogue.

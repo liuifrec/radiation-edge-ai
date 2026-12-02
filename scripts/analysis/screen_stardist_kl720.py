@@ -12,13 +12,16 @@ POLICY = "641fd146e61c7c402712fbcbfabef001b021bbd3a0e5918efc6d1e80910da9f0"
 NATIVE = "5a42e053191a7efcc41dc6ae202c4464dfdd5e818662d0145dae43d3044201af"
 PANEL = "6c878446db29ef1b095c31f32bf61aac67a2890de92c9d15e97549cdae9632a2"
 WEIGHTS = "42202bd269c8106782316f1a2c75afb3f5ffa65e525c2e155ee0ced3a95da349"
+REPEAT = "0a022e61a450b4e627809938bc8ecad6177c9394c197231215a510e420ea90d3"
+REPEAT_PARITY = "c33115488529405f928061db1600908e87e1a5c24a2d70f2e2495e129abeb3c9"
+QUALIFIED = {ORIGINAL_PARITY: ORIGINAL, REPEAT_PARITY: REPEAT}
 
 
 def read(path):
     return json.loads(path.read_bytes())
 
 
-def worker(mode):
+def worker(mode, model_id):
     from radiation_edge_ai.nasa_bps import kneron_candidate_screen as sdk
 
     root = Path("/evidence")
@@ -54,7 +57,7 @@ def worker(mode):
         before, started_ns = sdk.snapshot_artifacts(roots), time.time_ns()
         report["stage"] = "KL720 IP evaluation"
         with sdk._vendor_log(root / "evaluation.log"):
-            result = ktc.ModelConfig(32803, "0001", "720", onnx_model=graph).evaluate()
+            result = ktc.ModelConfig(model_id, "0001", "720", onnx_model=graph).evaluate()
             print(result, flush=True)
         artifacts, rejected = sdk.harvest_artifacts(roots, before, started_ns, root / "artifacts")
         report.update(rejected_artifacts=rejected)
@@ -76,18 +79,20 @@ def screen(source, output, phase, optimized_parity):
     source, output = source.resolve(), output.resolve()
     if phase == "optimize":
         receipt, graph = source / "parity.json", source / "stardist.onnx"
-        if sha(receipt) != ORIGINAL_PARITY or sha(graph) != ORIGINAL:
+        source_key = sha(receipt)
+        if source_key not in QUALIFIED or sha(graph) != QUALIFIED[source_key]:
             raise ValueError("Expected the registered native-to-ONNX parity result and graph")
         stage = "KL720 vendor ONNX optimizer"
     else:
         receipt, graph = optimized_parity.resolve(), source / "optimized.onnx"
         provenance = read(source / "screen.json")
+        source_key = provenance["export_receipt_sha256"]
         if not (
             provenance["stage"] == "KL720 vendor ONNX optimizer"
             and provenance["returncode"] == 0
             and provenance["image"] == IMAGE
-            and provenance["onnx_sha256"] == ORIGINAL
-            and provenance["export_receipt_sha256"] == ORIGINAL_PARITY
+            and source_key in QUALIFIED
+            and provenance["onnx_sha256"] == QUALIFIED[source_key]
             and provenance["artifacts"]["optimized.onnx"] == sha(graph)
         ):
             raise ValueError("Expected the optimizer output from the registered original graph")
@@ -102,6 +107,7 @@ def screen(source, output, phase, optimized_parity):
         and verified["native_sha256"] == NATIVE
         and verified["weight_sha256"] == WEIGHTS
         and verified["graph_sha256"] == sha(graph)
+        and (source_key != REPEAT_PARITY or verified.get("ancestor_graph_sha256") == ORIGINAL)
         and len(fields) == 16
         and len({r["field"] for r in fields}) == 16
         and all(
@@ -114,14 +120,13 @@ def screen(source, output, phase, optimized_parity):
         )
     ):
         raise ValueError("Incomplete StarDist neural-head or instance fidelity evidence")
-    return run_screen(
-        source, output, phase + "-worker", sha(graph), receipt, script=__file__, stage=stage
-    )
+    mode = "place-repeat-worker" if phase == "place" and source_key == REPEAT_PARITY else phase + "-worker"
+    return run_screen(source, output, mode, sha(graph), receipt, script=__file__, stage=stage)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["optimize-worker"], ["place-worker"]):
-        sys.exit(worker(sys.argv[1].split("-")[0]))
+    if sys.argv[1:] in (["optimize-worker"], ["place-worker"], ["place-repeat-worker"]):
+        sys.exit(worker(sys.argv[1].split("-")[0], 32804 if "repeat" in sys.argv[1] else 32803))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=["optimize", "place"])
     parser.add_argument("source", type=Path)

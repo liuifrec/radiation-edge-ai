@@ -44,3 +44,23 @@ def test_vendor_rejects_unqualified_input_before_docker(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="registered native-to-ONNX"):
         vendor.screen(tmp_path, tmp_path / "result", "optimize", None)
     assert not (tmp_path / "result").exists()
+
+
+def test_fixed_repeat_group_kernel_keeps_channels_and_spatial_order(monkeypatch):
+    monkeypatch.syspath_prepend(str(path.parent))
+    onnx = pytest.importorskip("onnx")
+    pytest.importorskip("onnxruntime")
+    from stardist_fixed_repeat import block_result
+
+    x = np.arange(-6, 6, dtype=np.float32).reshape(1, 3, 2, 2)
+    conv = onnx.helper.make_node(
+        "ConvTranspose", ["x", "ones"], ["y"], group=3, strides=[2, 2], kernel_shape=[2, 2]
+    )
+    weight = onnx.numpy_helper.from_array(np.ones((3, 1, 2, 2), np.float32), "ones")
+    original = onnx.helper.make_model(
+        onnx.helper.make_graph([], "contract", [], []),
+        opset_imports=[onnx.helper.make_opsetid("", 11)],
+    )
+    original.ir_version = 7
+    actual = block_result([conv], [weight], x, (1, 3, 4, 4), original)
+    np.testing.assert_array_equal(actual, x.repeat(2, axis=2).repeat(2, axis=3))

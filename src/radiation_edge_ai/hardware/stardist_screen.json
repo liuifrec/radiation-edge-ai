@@ -10,7 +10,9 @@
     "onnx_bytes": 5717343,
     "probability_max_absolute_error": 0.0000013709068298339844,
     "radial_max_absolute_error_px": 0.00006103515625,
-    "kl720_ip": "not attempted",
+    "optimized_fp32": "16/16 fields passed with the same maximum raw-head errors and all 250 native instances recovered.",
+    "kl720_ip": "The original graph's fresh KL720 report assigns 18 operations to CPU in three nearest-neighbor decoder expansion blocks.",
+    "fixed_repeat_fp32": "Distinct constant-kernel replacement passed three isolated block proofs and matched all 13,516,800 ancestor output floats and every nuclear label on the 16 readout fields.",
     "bie": "not attempted",
     "nef": "not attempted",
     "physical_kl720": "not attempted",
@@ -47,6 +49,11 @@
       "scratch/installed_kl720_campaign_20261202_r01/stardist_fp32_01/parity.json",
       "02fd233f4f6259c3172f4c40b163f7e9db4b83d346f5a710d8ff96b55b31340a"
     ],
+    "optimized": ["scratch/installed_kl720_campaign_20261202_r01/stardist_opt_01/optimized.onnx", "8cb4f7c7cb675f92f65ef1b5702a93383da33524206ef9cf95c79fb87b1fb6b0"],
+    "optimized_parity": ["scratch/installed_kl720_campaign_20261202_r01/stardist_optimized_parity_01/parity.json", "0d8c2a07b58353a444a619ee29762d1b44951cdfd0ca467507c3945c4f51e6e8"],
+    "original_placement": ["scratch/installed_kl720_campaign_20261202_r01/stardist_place_01/artifacts/001_model_fx_report.json", "0c813e9887ed7e447cc32b9b9199554aa8f8f51c67988f8f361c5074b8c68226"],
+    "fixed_repeat_graph": ["scratch/installed_kl720_campaign_20261202_r01/stardist_repeat_01/stardist.onnx", "0a022e61a450b4e627809938bc8ecad6177c9394c197231215a510e420ea90d3"],
+    "fixed_repeat_parity": ["scratch/installed_kl720_campaign_20261202_r01/stardist_repeat_01/parity.json", "c33115488529405f928061db1600908e87e1a5c24a2d70f2e2495e129abeb3c9"],
     "comparison": [
       "scratch/mission_platform_v2/mnfinder/comparison-02/summary.json",
       "3c76aecf6611233f3ef33dd399dc6683d146eaf6350fbd87e39e55375872b26f"
