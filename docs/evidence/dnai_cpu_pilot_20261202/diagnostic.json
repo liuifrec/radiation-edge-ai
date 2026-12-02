@@ -1,0 +1,43 @@
+{
+  "field": "train_V0_1135",
+  "kind": "fresh_restricted_thread_reconstruction",
+  "pilot_sha256": "5e5976b3d0ed523167ad048137380ec97eacd575c4d25e3b5fda69c07e3c06a2",
+  "index_sha256": "d6e70003cabecb0a89220aded37e5ae7476230d56957f560b7dc2b7afc8b8e97",
+  "runtime": {
+    "provider": [
+      "CPUExecutionProvider"
+    ],
+    "onnxruntime": "1.29.0",
+    "graph_sha256": "a901d1b309a9a0e5026febd5070252787e4b110a2a7d2828e16a19364d6094d0",
+    "dtype": "float32",
+    "intra_op_num_threads": 2,
+    "inter_op_num_threads": 1,
+    "graph_optimization_level": "ORT_DISABLE_ALL",
+    "allow_spinning": {
+      "intra_op": "0",
+      "inter_op": "0"
+    }
+  },
+  "tensor_bytes_sha256": [
+    "e066ec3b2c1db7d034b41a7582d0183d1887afc6982ffa9b973d201796b5f21d",
+    "7aa5d9708659081b8e567054596ca52b7e479a1f9d373beeddf2c77eea1cf030",
+    "15ccf3c75a0f8b08e6139fd3f309abf60ebd6f270e13f8cbfb5f67bbd9b784cc",
+    "803b44d404d46d3cbc054e2d0fcd2b53deb0283eb7aa6e3f05ed7bd244e11adb",
+    "ebfe51f7b4d02b86b2b372401c66602768cfec5edbba4b99b3ac961e65e7f059",
+    "55314754484eb798586654bea12253b9157219367a3872b411d633ee0c9650de",
+    "1563d19e103bad0c4a4192904445248c90a52fcb710834b78912f2f1525600e1",
+    "2111057ceec4b407a816dbd96f4b062893fdd7656ea42ecca4931bfa4c1122f9",
+    "6e0c9f1d144ad4a10f119ded3f87384a1ac7f43772fec02a3207dd9fb34ad944"
+  ],
+  "files": {
+    "logits/00_00_field.npy": "af258a5455bbacae6b86c52acb53dfde4aafee8862ac8081e137b29626b9a8b5",
+    "logits/00_01_field.npy": "86a2d7bf09052674db7341da3fe009b29df5722b581a809a90a6abba9db6bc31",
+    "logits/00_02_field.npy": "8080791d565ca3c32dc62011cbfcc7210678a9ae37320d5678c8e76f707bbd77",
+    "logits/00_03_field.npy": "1dd72916287db56adac142d08c519f9be0a49d7db60a01237c6249123cd5955c",
+    "logits/00_04_field.npy": "3c068dae3dfb3035c1524fd8bc3c6ac3e954e204c2f69cb8a4f9d633f7996425",
+    "logits/00_05_field.npy": "65970906a92c7be58e8fe9425ce8efc1cce359729184192375b8258b7ab27a0f",
+    "logits/00_06_field.npy": "bded5cf92f217a650cc1dc83d0ba2cf1b96bf72d1bff678576193160d161b1fa",
+    "logits/00_07_field.npy": "17b8985a9e0e9e92e5bc60b517b5d51541cd1548b7f976a5700c6e2a7fb95138",
+    "logits/00_08_field.npy": "67b7d78eaa526627ee1eb6e87bd6fe260dc34b4f036bf46b0e6af9c725d6359f"
+  }
+}

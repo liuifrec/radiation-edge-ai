@@ -1,0 +1,40 @@
+{
+  "field": "train_V0_1135",
+  "unique_fields": 1,
+  "unique_windows": 9,
+  "pilot_sha256": "5e5976b3d0ed523167ad048137380ec97eacd575c4d25e3b5fda69c07e3c06a2",
+  "index_sha256": "d6e70003cabecb0a89220aded37e5ae7476230d56957f560b7dc2b7afc8b8e97",
+  "diagnostic_sha256": "5e863925191db1ee054c507bfc33bd563d8b33f97f9bb80a7244d286405f954d",
+  "source_image_sha256": "b89deb9f56eb4f24b463a4d9af4196db2abc930cc3b86446030918038cd973f2",
+  "runtime": {
+    "provider": [
+      "CPUExecutionProvider"
+    ],
+    "onnxruntime": "1.29.0",
+    "graph_sha256": "a901d1b309a9a0e5026febd5070252787e4b110a2a7d2828e16a19364d6094d0",
+    "dtype": "float32",
+    "intra_op_num_threads": 2,
+    "inter_op_num_threads": 1,
+    "graph_optimization_level": "ORT_DISABLE_ALL",
+    "allow_spinning": {
+      "intra_op": "0",
+      "inter_op": "0"
+    }
+  },
+  "historical_admission": false,
+  "historical_paired_median_ratios": {
+    "wall_s": 2.0408705833540113,
+    "process_cpu_s": 0.3797875461246653
+  },
+  "comparison_reference": "archived registered FP512 CPU",
+  "new_inference": "one restricted CPU forward per window for nine windows; no device calls",
+  "products": {
+    "fields.csv": "b9da12fd219fea20d18d779e2e7a549738623f5ee0bdb7d6edba4c3366633586",
+    "instances.csv": "a786a0b3603996e1bd884d8f423a360360e414caacc48322e9a2754fd90faa09",
+    "pilot_arms.csv": "ee17c94df6df9863e956594dcd7f4d7a37b2a2035bd6e26cd143f7020992022c",
+    "restricted_classes.png": "e27ad0ec5ed341facd64700e2dfe6ba54027d8012c64da9253525dc46127c8a2",
+    "restricted_fibers.csv": "6e6b21c7623b61c76a3c46ea3de1c1872844d3baefc9cad9784895f4a5626f05",
+    "restricted_probabilities.npy": "dba88d90884a4cb5c829b10eef82aab81fc869901db061bdd1922349fbf866c3",
+    "windows.csv": "8c0303b95d94b650f23af62dc7f369bc131a7517016a5f880e4c0952b7257059"
+  }
+}

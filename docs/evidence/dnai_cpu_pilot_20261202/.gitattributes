@@ -1,0 +1,3 @@
+# Preserve original JSON receipt bytes and the LF-encoded public tables.
+*.json -text whitespace=cr-at-eol
+*.csv text eol=lf

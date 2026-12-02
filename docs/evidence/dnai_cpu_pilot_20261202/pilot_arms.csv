@@ -1,0 +1,5 @@
+field,order,block,setting,numerically_exact_windows,windows,wall_s,process_cpu_s
+train_V0_1135,1,1,original,9,9,1.252745599951595,12.546875
+train_V0_1135,2,1,restricted,0,9,2.6424617001321167,4.9375
+train_V0_1135,3,2,restricted,0,9,2.6936349001480266,4.953125
+train_V0_1135,4,2,original,9,9,1.3656602003611624,13.53125
