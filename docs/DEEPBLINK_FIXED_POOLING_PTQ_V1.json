@@ -1,0 +1,27 @@
+{
+  "id": "deepblink-smfish1-fixed-pooling-int8-v1",
+  "scope": "A fixed 256-pixel crop of the released smFISH benchmark. Provisional engineering limits fixed before PTQ. No independent biological or volumetric claim.",
+  "archive": {"article": "10.6084/m9.figshare.12958037.v1", "file_id": 25737254, "license": "MIT", "bytes": 208426278, "md5": "ae4831687ef432122b81a8ec03da783f", "sha256": "e12c09014235de58904b926874246f98f05964f5e82688109d6f0e03c85ebd76"},
+  "weights_sha256": "5098573c46d8948b55dfb9fae96c300de7089326362fd56028928bdcb6aa2713",
+  "candidate_sha256": "897879fb3902353fde772a168c405b9747e8070c6d73304a4deafd7e4a69217e",
+  "optimized_sha256": "a5a8f7c9cbc967e688118133ef298ed622495d27caab8e7e20b64b16a592de16",
+  "placement_sha256": "b8181fd5b1788b24bf98c7ac644c714bfd341270db2d78b0be493769011ef9c8",
+  "optimized_native_parity_sha256": "de8f5516b1f5929a91540536d758d285405b2da3a36c85fc5c25fa700ef2960c",
+  "groups": "Use each source image index once. The supplied archive identifies images by split/index, without donor or acquisition IDs. Require distinct source-image and prepared-tensor hashes across all selected inputs.",
+  "sampling": "For split size N and requested count K, take index ((2*i+1)*N)//(2*K) for i=0..K-1 before opening the labels. Apply one central [128:384,128:384] crop per 512x512 source. Apply the released per-crop zero-mean/unit-standard-deviation float32 normalization.",
+  "calibration": {"split": "train", "size": 411, "count": 32},
+  "engineering": {"split": "valid", "size": 103, "count": 8},
+  "radiation_witnesses": ["z012.npz", "z025.npz", "z037.npz"],
+  "excluded": "All 129 original test images and labels. Calibration uses no labels, validation images or NHDF images.",
+  "fp32": {"absolute_tolerance": 0.00001, "relative_tolerance": 0.0001, "max_changed_selected_cells": 0, "max_axis_shift_px": 0.01},
+  "quantization": "One default KL720 INT8 analysis of the fixed-pooling optimized graph. Two threads. No precision overrides.",
+  "bie": {
+    "probability_mae": 0.02, "probability_max_abs": 0.15, "each_offset_mae": 0.03, "each_offset_max_abs": 0.20,
+    "per_image_absolute_count_change": 1, "pooled_absolute_count_change_fraction": 0.05,
+    "min_pooled_point_precision": 0.95, "min_pooled_point_recall": 0.95, "matching_radius_px": 1.0,
+    "annotation_matching_radius_px": 2.0, "max_pooled_annotation_f1_drop": 0.02, "require_annotated_positive_readout": true,
+    "require_original_radiation_counts": [0, 1, 0]
+  },
+  "basis": "Outputs are probabilities and within-cell offsets in [0,1]. A mean offset difference of 0.03 is 0.12 pixel on the original 4-pixel grid. The in-cell maximum is 0.8 pixel. One-pixel matching measures localization fidelity separately from counts. At least 95% of native and candidate points must correspond across the smFISH development crops. Track annotation F1 on these same crops and preserve the three historical radiation counts. These are operational pilot tolerances, not published biological acceptance levels.",
+  "later": "Only a passing BIE qualifies for a separate compiled artifact. Require every engineering input to match BIE in signed output and decoded endpoints in NEF simulator. Require authentic input packing, native output descriptors, whole ordered arrays, coordinates and counts before registering physical execution."
+}

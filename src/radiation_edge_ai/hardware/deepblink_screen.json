@@ -1,27 +1,104 @@
 {
   "id": "deepblink-smfish1",
   "track": "experimental",
-  "scope": "One registered NHDF development field. Three fixed 256-pixel squares on three depths.",
+  "scope": "Three fixed NHDF sections from one development field and eight registered smFISH validation crops from the author's benchmark.",
   "endpoint": "Point localization on a single fluorescence plane",
   "engineering": {
     "native_cpu": "measured_on_three_gamma_H2AX_sections",
     "onnx_parity": "passed_36864_scalars",
     "kl720_ip": "blocked_two_neural_GlobalAveragePool_nodes_placed_on_CPU",
-    "bie_fidelity": "not_run",
+    "fixed_pooling_onnx_parity": "passed_36864_scalars",
+    "fixed_pooling_kl720_ip": "supported_no_neural_cpu_nodes",
+    "fixed_pooling_optimized_parity": "passed_36864_scalars",
+    "fixed_pooling_smfish_fp32": "both_graphs_passed_98304_scalars",
+    "bie_fidelity": "fixed_pooling_default_int8_failed_frozen_dense_head_gate",
     "nef_compilation": "not_run",
     "physical_kl720": "not_run"
   },
-  "biological_accuracy": "One detection, zero same-plane reference points. Sensitivity and cross-source accuracy cannot be estimated.",
+  "biological_accuracy": "The NHDF sections contain zero same-plane reference points. On eight smFISH validation crops with 94 author annotations, native FP32 matched 88 and the fixed-pooling BIE matched 87 within two pixels. No donor-level or independent radiation endpoint established.",
   "independent_source_validation": "not_established",
   "physical_performance": null,
   "provenance": {
     "source": "https://github.com/BBQuercus/deepBlink/tree/5de381a763395765a75d77c3205dd0970599a3a4",
-    "license": "MIT (source and Figshare benchmark weight record)",
+    "license": "MIT (source, Figshare benchmark weights and original smFISH archive)",
     "weight_record": "https://doi.org/10.6084/m9.figshare.12958127.v1",
     "original_endpoint": "Diffraction-limited spots in smFISH microscopy",
-    "transfer_dataset": "https://zenodo.org/records/5549971"
+    "transfer_dataset": "https://zenodo.org/records/5549971",
+    "smfish_training_validation_archive": "https://doi.org/10.6084/m9.figshare.12958037.v1"
   },
   "artifacts": {
+    "smfish_archive": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_v1.npz",
+      "e12c09014235de58904b926874246f98f05964f5e82688109d6f0e03c85ebd76"
+    ],
+    "fixed_pooling_bie": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_int8_02/fixed_pooling_int8.bie",
+      "6e12319b2339de44aa7fc4f72d5fc5ca4c3d1cf90321304dfef7e372e9ea9cb6"
+    ],
+    "fixed_pooling_int8_precision_report": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_int8_02/kneron_flow/model_fx_report.json",
+      "89568b0ea8211d97d987264046033a543dd9e16994813a17655a11ea36dd1b72"
+    ],
+    "bootstrap_failure_before_analysis": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_int8_01/launch.json",
+      "a2e76a2e6e10e76b47f1c50d9a294b504aeff7f2b329c73722d1b0b292953b7f"
+    ],
+    "analysis_and_partial_readout": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_int8_02/launch.json",
+      "06c00c7863a29defcf0c670b1be149f7fa5d6a36e0e861678c5c0f78857f4922"
+    ],
+    "vendor_slot_scheduling": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_int8_02/scheduling.jsonl",
+      "ceeeda168048e9bae576de50c1cc80bf5f10db588d339efc23c406c2f77c5e7e"
+    ],
+    "same_bie_readout_checkpoint": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_readout_03/checkpoint.json",
+      "dc18ff160cf1d29e85f1ebdf1db18cc0f5a551b0e35e181008f79986697c5a6b"
+    ],
+    "completed_bie_readout": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_readout_03/worker.json",
+      "7edc0fcf977ea4be82203e1665e5b3b4402623e67cffded18dd28945792a9d89"
+    ],
+    "completed_bie_launch": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_readout_03/launch.json",
+      "ab361db6b0003d1d0fcab4e428d83920a2b21beb83b86949d895f6186fa7e0d3"
+    ],
+    "frozen_bie_score": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_int8_score.json",
+      "fbf1d3c6daca99c90c29812ddb70e4d17e877e3ac0ba31184bb234f06956cab8"
+    ],
+    "training_diagnostic_staging_error": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_training_diagnosis_01/diagnosis.json",
+      "517ffc8b1d7b56a807f623add9524a2057386eb93ea24dd6cfa8946fdc05b95f"
+    ],
+    "training_terminal_rounding": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_training_diagnosis_02/diagnosis.json",
+      "fc47452e813d6aa4e32f0479aeb94e3820b67dcb15dd508f617f03a0268108ef"
+    ],
+    "fixed_pooling_placement": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_kl720/vendor.json",
+      "b8181fd5b1788b24bf98c7ac644c714bfd341270db2d78b0be493769011ef9c8"
+    ],
+    "fixed_pooling_optimized": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_kl720/optimized.onnx",
+      "a5a8f7c9cbc967e688118133ef298ed622495d27caab8e7e20b64b16a592de16"
+    ],
+    "fixed_pooling_optimized_parity": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_optimized_fp32/receipt.json",
+      "de8f5516b1f5929a91540536d758d285405b2da3a36c85fc5c25fa700ef2960c"
+    ],
+    "smfish_calibration_and_readout": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_smfish_inputs/receipt.json",
+      "42586d94b2b4797712743ec4ad7ab2fb4a4b9475af26e4a4a8b07b083123bdbf"
+    ],
+    "fixed_pooling_onnx": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_fp32/deepblink.onnx",
+      "897879fb3902353fde772a168c405b9747e8070c6d73304a4deafd7e4a69217e"
+    ],
+    "fixed_pooling_parity": [
+      "scratch/installed_kl720_campaign_20261202_r01/deepblink_fixed_pooling_fp32/receipt.json",
+      "b592d4484b02a0163ffbf90b1a932c6be17a1f455b5b5786ef9fcfcedf053a80"
+    ],
     "weight_record": [
       "scratch/mission_platform_v2/foci/model_record.json",
       "2c05d41aef19f9c3ea04914c479ac73cc5b0a37a810f8f5f011dca9618d1a813"

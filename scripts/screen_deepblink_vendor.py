@@ -11,6 +11,8 @@ from pathlib import Path
 IMAGE = "sha256:2207d99c9f78deef90647a3da3047ec3f7942ec689385a586fee476f77e89041"
 GRAPH = "54b9996f17887564d485dec777b7b47af2b62a5332460f068c1208e26a13e0de"
 PARITY = "bcc23fc3960f7c417cab17a3daefd7d19d8483fa99acd877140b5937d53d37b3"
+POOL_GRAPH = "897879fb3902353fde772a168c405b9747e8070c6d73304a4deafd7e4a69217e"
+POOL_PARITY = "b592d4484b02a0163ffbf90b1a932c6be17a1f455b5b5786ef9fcfcedf053a80"
 NATIVE = "7242d2ddb8429645144c6a2cb4ea57a22a29681e568c15ca908f9694aa45a0ac"
 WEIGHT = "5098573c46d8948b55dfb9fae96c300de7089326362fd56028928bdcb6aa2713"
 
@@ -66,13 +68,27 @@ def write_json(path, value):
         handle.write("\n")
 
 
-def worker():
+def qualified_graph(native, export, pooling):
+    witnesses = verify(native, export)
+    if pooling is None:
+        return export, GRAPH, PARITY, witnesses
+    if sha(pooling / "receipt.json") != POOL_PARITY or sha(pooling / "deepblink.onnx") != POOL_GRAPH:
+        raise ValueError("The fixed-pooling graph or its registered numerical parity receipt differs")
+    gate = json.loads((pooling / "receipt.json").read_bytes())
+    if (gate["status"] != "passed" or gate["source_sha256"] != GRAPH or gate["candidate_sha256"] != POOL_GRAPH
+            or gate["original_parity_sha256"] != PARITY or gate["native_receipt_sha256"] != NATIVE
+            or gate["witnesses"] != witnesses):
+        raise ValueError("The fixed-pooling candidate does not bind the three native witnesses")
+    return pooling, POOL_GRAPH, POOL_PARITY, witnesses
+
+
+def worker(expected_graph):
     from radiation_edge_ai.nasa_bps import kneron_candidate_screen as sdk
 
     root, graphfile = Path("/evidence"), Path("/source/deepblink.onnx")
-    report = {"stage": "input", "support_status": "unknown", "input_sha256": GRAPH}
+    report = {"stage": "input", "support_status": "unknown", "input_sha256": expected_graph}
     try:
-        if sha(graphfile) != GRAPH:
+        if sha(graphfile) != expected_graph:
             raise ValueError("Mounted graph differs from parity-qualified input")
         report["stage"] = "vendor_checker"
         onnx, ktc, optimizer = sdk._load_runtime()
@@ -130,8 +146,8 @@ def worker():
     return sdk.EXIT_CODES[report["support_status"]]
 
 
-def screen(native, export, output):
-    witnesses = verify(native, export)
+def screen(native, export, output, pooling=None):
+    graph_dir, graph_sha, parity, witnesses = qualified_graph(native, export, pooling)
     script = Path(__file__).resolve()
     output.mkdir(parents=True, exist_ok=False)
     (output / "work").mkdir()
@@ -158,7 +174,7 @@ def screen(native, export, output):
         "-v",
         f"{script}:/screen.py:ro",
         "-v",
-        f"{export.resolve()}:/source:ro",
+        f"{graph_dir.resolve()}:/source:ro",
         "-v",
         f"{output.resolve()}:/evidence",
         "-w",
@@ -175,11 +191,13 @@ def screen(native, export, output):
         "/screen.py",
         "--worker",
     ]
+    if pooling is not None:
+        cmd.append("--fixed-pooling")
     result = {
         "image": IMAGE,
-        "onnx_sha256": GRAPH,
+        "onnx_sha256": graph_sha,
         "native_sha256": NATIVE,
-        "parity_sha256": PARITY,
+        "parity_sha256": parity,
         "witnesses": witnesses,
         "command": cmd,
         "physical_execution": False,
@@ -206,10 +224,13 @@ def screen(native, export, output):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--worker"]:
-        sys.exit(worker())
+        sys.exit(worker(GRAPH))
+    if sys.argv[1:] == ["--worker", "--fixed-pooling"]:
+        sys.exit(worker(POOL_GRAPH))
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("native", "export", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--fixed-pooling", type=Path, help="Directory containing the registered fixed-pooling graph and parity receipt")
     parser.add_argument(
         "--check-only",
         action="store_true",
@@ -217,6 +238,6 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     if args.check_only:
-        print(json.dumps(verify(args.native, args.export), indent=2))
+        print(json.dumps(qualified_graph(args.native, args.export, args.fixed_pooling)[3], indent=2))
     else:
-        sys.exit(screen(args.native, args.export, args.output))
+        sys.exit(screen(args.native, args.export, args.output, args.fixed_pooling))

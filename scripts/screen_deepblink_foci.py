@@ -18,15 +18,16 @@ POINTS = "dab652b9dfe70f5e72999a1af6205156d10fbdb0d5a70b13fdbb2c1b03f14793"
 AUTHOR_DATA = "fae751ccc0dfcb864a5ca83b558847ea6d6c5c6c5d5a1a8e9385381eedbc67b3"
 
 
-def matched(reference, predicted):
+def matched(reference, predicted, radius=5):
     from scipy.optimize import linear_sum_assignment
     from scipy.spatial.distance import cdist
 
     if not len(reference) or not len(predicted):
         return 0
     dist = cdist(reference, predicted)
-    a,b = linear_sum_assignment(np.where(dist <= 5, dist, 6 * (len(reference) + len(predicted) + 1)))
-    return int(np.count_nonzero(dist[a,b] <= 5))
+    penalty = (radius + 1) * (len(reference) + len(predicted) + 1)
+    a,b = linear_sum_assignment(np.where(dist <= radius, dist, penalty))
+    return int(np.count_nonzero(dist[a,b] <= radius))
 
 
 def screen(args, receipt):
