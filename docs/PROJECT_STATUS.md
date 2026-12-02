@@ -2,6 +2,8 @@
 
 **Updated December 2, 2026 (Japan time).** The immediate priority is ordinary microscopy acquisition on the local KL720 through the Windows application. Select a model, submit compatible images and retrieve measurements, overlays and a physical execution receipt. [Operator instructions](RESEARCH_WORKSPACE.md)
 
+PRs #62–65 merged into main at `3da0647a9a9d13bbc3ea1edc846560aa93e39e0a`. All six CI jobs passed. The installed source is `98b66fa` and its four physical acquisitions used `8f4da80`. The separate efficiency campaign completed 1,776 verified acquisitions in 213 sessions on the same Windows workstation. Fresh Spotiflow was faster on KL720 in all eight pairs. Each resident route had a higher median throughput on CPU. DNAi used fewer host core-seconds on KL720. Its energy cost remains unmeasured. [Merged CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46794437656) · [Results and reproducible commands](KL720_EFFICIENCY_REPRODUCTION.md)
+
 The installed Windows application passed all four registered examples on KL720 0xAA06244C. Four uploads produced 12 verified replies. Named examples preserve acquisition metadata and can be previewed or replaced with compatible research images. A separate two-nucleus R1 batch used one resident model per backend. [Installed results and timings](INSTALLED_KL720_ACCEPTANCE_20261202.md) · [Setup and updates](WINDOWS_LOCAL_SETUP.md)
 
 Two physical ResNet18 reference panels produced

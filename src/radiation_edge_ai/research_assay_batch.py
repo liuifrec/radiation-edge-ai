@@ -73,14 +73,21 @@ def plane(row, key):
 
 
 class CPU:
-    def __init__(self, model, root):
+    def __init__(self, model, root, *, limited_threads=False):
         import onnxruntime as ort
 
         path = checked(root, *GRAPHS[model])
         opts = ort.SessionOptions()
         if model == DNAI:
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+            if limited_threads:
+                opts.intra_op_num_threads = 2
+                opts.inter_op_num_threads = 1
+                for scope in ("intra_op", "inter_op"):
+                    opts.add_session_config_entry(f"session.{scope}.allow_spinning", "0")
         else:
+            if limited_threads:
+                raise ValueError("The limited-thread comparison is defined for DNAi only")
             opts.intra_op_num_threads = 2
             opts.inter_op_num_threads = 1
         self.session = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
@@ -96,6 +103,11 @@ class CPU:
                          "intra_op_num_threads": opts.intra_op_num_threads,
                          "inter_op_num_threads": opts.inter_op_num_threads,
                          "graph_optimization_level": opts.graph_optimization_level.name}
+        if limited_threads:
+            self.identity["allow_spinning"] = {
+                scope: self.session.get_session_options().get_session_config_entry(f"session.{scope}.allow_spinning")
+                for scope in ("intra_op", "inter_op")
+            }
 
     def infer(self, array):
         result, = self.session.run([self.output], {self.input_name: array})
@@ -127,7 +139,7 @@ def prepared_field(row):
     return preview, [(y, x, np.ascontiguousarray(tensor[:, :, y:y+512, x:x+512])) for y in starts(1024) for x in starts(1024)]
 
 
-def field(row, cpu, base):
+def field(row, cpu, base, *, save_probabilities=False):
     start = perf_counter()
     preview, inputs = prepared_field(row)
     pre_ms = (perf_counter()-start)*1000
@@ -144,7 +156,7 @@ def field(row, cpu, base):
         np.save(logits_dir/name, values, allow_pickle=False)
         windows.append({"index": index, "y": y, "x": x, "tensor_bytes_sha256": hashlib.sha256(tensor.tobytes()).hexdigest(),
                         "logits_file": "logits/"+name, "logits_sha256": sha256_file(logits_dir/name), "neural_ms": ms})
-    case = reconstruct_field(row, preview, base, windows)
+    case = reconstruct_field(row, preview, base, windows, save_probabilities=save_probabilities)
     return dict(case, preprocessing_ms=pre_ms, neural_ms=sum(w["neural_ms"] for w in windows))
 
 
