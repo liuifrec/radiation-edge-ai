@@ -1,17 +1,16 @@
 # Windows research workspace
 
-Install the host application once with a Windows Python 3.9 or newer that includes Tk. The installer creates a dedicated external environment and installs NumPy and Pillow. A versioned local release supports operation independently of the development checkout, including installation from a local wheelhouse. [Acquisition and stable release instructions](RESEARCH_ACQUISITIONS.md)
+Use the permanent setup command from the committed source revision you want to run. It stages that exact revision outside the development checkout and reuses a healthy managed GUI environment or creates one with Windows Python 3.9 or newer and Tk. [Setup, shortcuts, updates and troubleshooting](WINDOWS_LOCAL_SETUP.md)
 
 ```powershell
-.\scripts\windows\install_research_workspace.ps1 -Python python -DataRoot D:\radiation-edge-ai-data
-.\scripts\windows\start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data
+.\scripts\windows\setup_local_npu.ps1 -DataRoot D:\radiation-edge-ai-data
 ```
 
-A workstation with the dependencies installed can start directly with `-Python <interpreter>`. Ordinary inference uses the installed scientific interpreters and the resident PLUS runtime. Docker is needed for development tasks such as compiling a different network. To inspect discovery without opening the application, run `radedge-workspace --discover --data-root D:\radiation-edge-ai-data` from the host environment. The device scan reads the USB descriptors.
+Use the generated **Start Radiation Edge AI** launcher for everyday work. A development checkout can still launch with `scripts/windows/start_radedge_desktop.ps1`, optionally passing `-Python <interpreter>`. Ordinary inference uses the installed scientific interpreters and the resident PLUS runtime. Docker is needed for development tasks such as compiling a different network. To inspect discovery without opening the application, run `radedge-workspace --discover --data-root D:\radiation-edge-ai-data` from the host environment. The device scan reads the USB descriptors.
 
 ## Run an assay
 
-On a fresh host, add `-WithSpotiflow` to the install command to install its scientific CPU dependencies alongside the host GUI. Stage the public native weights with `scripts/research_batch_nasa_demo.py stage-native`. The registered converted graph and physical runs additionally require their qualified external artifacts. [Public acquisition and native instructions](SPOTIFLOW_RESEARCH_BATCH.md)
+On a fresh host, `install_research_workspace.ps1 -WithSpotiflow` can additionally install Spotiflow's scientific CPU dependencies alongside the host GUI. Stage the public native weights with `scripts/research_batch_nasa_demo.py stage-native`. The registered converted graph and physical runs additionally require their qualified external artifacts. [Public acquisition and native instructions](SPOTIFLOW_RESEARCH_BATCH.md)
 
 1. On the configured Windows host, connect the registered KL720 and run `.\scripts\windows\start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data` from the current source checkout. The top bar reports the descriptor scan. After connecting a device or restoring an asset, choose **Refresh discovery**.
 2. Choose the **Pipeline**, **Research inputs** and **KL720 USB**. For the two NASA burden models, select a paired fluorescence CSV, a properly structured acquisition folder, or use **Select channels…** for FITC and DAPI. For **DNAi v3**, select an RGB field CSV or use **Select channels…** and enter the measured pixel size. For **Spotiflow general**, choose a grayscale TIFF/NPY, a crop folder or a CSV. Include a labelled mask and target ID in the Spotiflow CSV to obtain the target-nucleus count. See the [input contracts and CSV examples](RESEARCH_ACQUISITIONS.md#acquisition-manifest).
@@ -21,6 +20,8 @@ On a fresh host, add `-WithSpotiflow` to the install command to install its scie
 The viewer reports model uploads, submitted inputs and verified replies separately. Its timing line shows PLUS startup, connection and identity checks, model upload, total USB exchange for verified replies and host elapsed time before the final receipt. When the app launches the job, it also displays the interval from process start through exit. **Runtime and log** identifies the launcher receipt under `desktop_jobs`. A job that uploads and stops before its first send retains its recorded startup and upload timings.
 
 Choose a CPU backend explicitly for a CPU batch. **Stop after current image** preserves completed cases. To resume, select the original input and backend and then the interrupted output directory. **Frozen reference** offers authenticated measurement export or a source-bound replay of the original panel.
+
+Each pipeline remembers its input location, input mode and selected backend between sessions. Restoring these selections does not start inference. **Measurements → Recent results → Open selected** reopens one of the ten most recent result directories. **Settings** can save paths to existing NASA, DNAi, Spotiflow and Kneron PLUS Python interpreters. Select **Save and refresh** after changing them. A missing explicitly configured interpreter is reported rather than replaced with another runtime. Preferences and recent-result locations are stored under the selected data root in `config/research_workspace.json`; numerical model settings and assay receipts remain separate.
 
 ## Capability matrix
 
@@ -52,6 +53,6 @@ On a host with the registered DNAi model and frozen masks but no public archive,
 
 ## Configure a workstation
 
-Set `RADEDGE_DATA_ROOT` or pass `-DataRoot`. Discovery checks the known directory layout for the NASA, DNAi and Spotiflow interpreters and the user-profile PLUS installation. To override a location, set `RADEDGE_NASA_PYTHON`, `RADEDGE_DNAI_PYTHON`, `RADEDGE_SPOTIFLOW_PYTHON` or `RADEDGE_KL720_PYTHON`. The discovery tab reports the executable paths, registered external assets and USB availability. A listed path means the file exists. Each runner authenticates its required assets and imports dependencies at execution. Install and license the corresponding third-party models and runtime under their original terms. The workspace installer supplies the host UI and leaves the PLUS runtime in its own environment.
+Set `RADEDGE_DATA_ROOT` or pass `-DataRoot` at setup. Discovery checks the known directory layout for the NASA, DNAi and Spotiflow interpreters and the user-profile PLUS installation. Use **Settings** to save different interpreter paths. Explicit `RADEDGE_NASA_PYTHON`, `RADEDGE_DNAI_PYTHON`, `RADEDGE_SPOTIFLOW_PYTHON` and `RADEDGE_KL720_PYTHON` environment variables take precedence over saved settings and are displayed as overrides. Discovery reports executable paths, registered external assets and USB availability. A listed path means the file exists. Each runner authenticates its required assets and imports dependencies at execution. Install and license the corresponding third-party models and runtime under their original terms. The workspace installer supplies the host UI and leaves the PLUS runtime in its own environment.
 
 Use `start_radedge_desktop.ps1 -Advanced` for saved settings, transaction verification, prepared frozen-plan execution, Track A reference and package export. Run `radedge assay-report --help` for generating a report from a supported prepared-assay transaction. Scientific images, models, raw device buffers, exports and job logs belong on the external data drive. The stored timestamps distinguish an archive export today from the physical acquisition it describes.

@@ -10,8 +10,12 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
-from .desktop_runtime import sha256
-from .hardware.deployment_catalogue import NASA, SPOT
+from .desktop_runtime import outside_repository, sha256
+from .hardware.deployment_catalogue import NASA, SPOT, catalogue
+from .research_preferences import (
+    checked_runtime_paths, load_preferences, preferences_path, remember_result,
+    remember_selection, save_preferences,
+)
 from .research_workflow import (
     ARCHIVE, FROZEN, INPUT_SCOPE, MODELS, NPU, ONNX, RESEARCH, TORCH, choices,
     discover, job_result_directory, make_job, research_usb_issues, run_workflow, source_checkout,
@@ -24,23 +28,31 @@ class Workspace:
         from tkinter import ttk
         self.root, self.data = root, Path(data_root).expanduser().resolve()
         self.repo = source_checkout()
+        outside_repository(self.data, self.repo)
+        self.preferences, preference_warning = load_preferences(self.data)
         self.events = queue.Queue()
-        self.busy = False
+        self.busy = self.scanning = False
         self.inventory = self.result_dir = self.cancel_path = self.launcher = None
         self.figures = {}
         root.title("Radiation Edge AI | Research workspace")
         root.geometry("1120x770")
         root.minsize(850, 620)
         self.model_ids = {value[0]: key for key, value in MODELS.items()}
-        self.model = tk.StringVar(value=MODELS[SPOT][0])
+        initial_model = self.preferences["last_model"]
+        if initial_model not in MODELS:
+            initial_model = SPOT
+        self._selection_model = initial_model
+        self.model = tk.StringVar(value=MODELS[initial_model][0])
         self.mode = tk.StringVar(value=RESEARCH)
         self.backend = tk.StringVar(value=NPU)
         self.source = tk.StringVar()
+        self.restore_selection(initial_model)
         self.status = tk.StringVar(value="Discovering local runtimes, model files and USB devices…")
         self.scope = tk.StringVar()
         self.device = tk.StringVar()
         self.progress = tk.DoubleVar()
         self.case = tk.StringVar()
+        self.recent = tk.StringVar()
         shell = ttk.Frame(root, padding=15)
         shell.pack(fill="both", expand=True)
         bar = ttk.Frame(shell)
@@ -54,9 +66,11 @@ class Workspace:
         run = ttk.Frame(self.book, padding=12)
         results = ttk.Frame(self.book, padding=12)
         system = ttk.Frame(self.book, padding=10)
+        settings = ttk.Frame(self.book, padding=12)
         self.book.add(run, text="Run assay")
         self.book.add(results, text="Measurements")
         self.book.add(system, text="Runtime and log")
+        self.book.add(settings, text="Settings")
         self.results_tab = results
         run.columnconfigure(1, weight=1)
         self.selectors = []
@@ -73,6 +87,7 @@ class Workspace:
         ttk.Label(run, text="Research input").grid(row=4, column=0, sticky="w")
         self.input_box = ttk.Entry(run, textvariable=self.source)
         self.input_box.grid(row=4, column=1, sticky="ew", padx=8)
+        self.input_box.bind("<FocusOut>", lambda _: self.remember_current())
         actions = ttk.Frame(run)
         actions.grid(row=5, column=1, sticky="w", pady=6)
         self.input_buttons = []
@@ -100,6 +115,13 @@ class Workspace:
         self.case_box = ttk.Combobox(toolbar, textvariable=self.case, state="readonly", width=32)
         self.case_box.pack(side="right")
         self.case_box.bind("<<ComboboxSelected>>", lambda _: self.show_overlay())
+        recent_bar = ttk.Frame(results)
+        recent_bar.pack(fill="x", pady=(6, 0))
+        ttk.Label(recent_bar, text="Recent results").pack(side="left")
+        self.recent_box = ttk.Combobox(recent_bar, textvariable=self.recent, state="readonly")
+        self.recent_box.pack(side="left", fill="x", expand=True, padx=6)
+        ttk.Button(recent_bar, text="Open selected", command=self.open_recent).pack(side="left")
+        self.update_recents()
         self.timing = ttk.Label(results, wraplength=950, justify="left")
         self.timing.pack(fill="x", pady=3)
         pane = ttk.Panedwindow(results, orient="vertical")
@@ -112,12 +134,16 @@ class Workspace:
         scroll_x.pack(side="bottom", fill="x")
         scroll_y.pack(side="right", fill="y")
         self.table.pack(fill="both", expand=True)
+        self.table.bind("<<TreeviewSelect>>", self.select_measurement)
         pane.add(grid, weight=1)
         self.image = ttk.Label(pane, anchor="center")
         pane.add(self.image, weight=2)
         from tkinter.scrolledtext import ScrolledText
         self.log = ScrolledText(system, wrap="word", state="disabled")
         self.log.pack(fill="both", expand=True)
+        self.build_settings(settings)
+        if preference_warning:
+            self.note(preference_warning)
         ttk.Label(shell, textvariable=self.status, wraplength=1020).pack(anchor="w", pady=(8, 0))
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.selected()
@@ -128,14 +154,60 @@ class Workspace:
     def current(self):
         return self.model_ids[self.model.get()]
 
+    def restore_selection(self, model):
+        saved = self.preferences["selections"].get(model, {})
+        mode = saved.get("mode", RESEARCH)
+        if mode not in (FROZEN, RESEARCH):
+            mode = RESEARCH
+        self.mode.set(mode)
+        self._selection_mode = mode
+        backend = saved.get("backend", NPU if mode == RESEARCH else ARCHIVE)
+        # Runtime availability never changes a saved NPU choice to CPU.
+        if backend not in choices(model, mode):
+            backend = NPU if NPU in choices(model, mode) else ARCHIVE
+        self.backend.set(backend)
+        self.source.set(saved.get("source", "") if mode == RESEARCH else "")
+
+    def remember_current(self, *, save=True):
+        remember_selection(self.preferences, self._selection_model, self.mode.get(),
+                           self.backend.get(), self.source.get(), research_mode=RESEARCH)
+        if save:
+            self.persist_preferences()
+
+    def persist_preferences(self):
+        try:
+            save_preferences(self.data, self.preferences)
+            return True
+        except (OSError, ValueError) as exc:
+            message = f"Could not save workspace preferences: {exc}"
+            self.note(message)
+            self.status.set(message)
+            return False
+
     def selected(self, event=None):
+        mode_changed = (event and event.widget == self.selectors[1]
+                        and self.mode.get() != self._selection_mode)
+        if event and event.widget == self.selectors[0]:
+            self.remember_current(save=False)
+            self._selection_model = self.current
+            self.restore_selection(self.current)
+        elif mode_changed:
+            saved = self.preferences["selections"].setdefault(self.current, {})
+            if self.mode.get() == FROZEN:
+                if self.source.get():
+                    saved["source"] = self.source.get()
+                if self.backend.get() in choices(self.current, RESEARCH):
+                    saved["research_backend"] = self.backend.get()
+            elif self.mode.get() == RESEARCH:
+                self.source.set(saved.get("source", ""))
+                self.backend.set(saved.get("research_backend") or NPU)
         modes = (FROZEN, RESEARCH) if choices(self.current, RESEARCH) else (FROZEN,)
         self.selectors[1].configure(values=modes)
         if self.mode.get() not in modes:
             self.mode.set(FROZEN)
         frozen = self.mode.get() == FROZEN
         values = choices(self.current, self.mode.get())
-        if frozen and event and event.widget == self.selectors[1]:
+        if frozen and mode_changed:
             self.backend.set(ARCHIVE)
         if self.backend.get() not in values:
             self.backend.set(NPU if not frozen and NPU in values else next(iter(values), ""))
@@ -151,6 +223,12 @@ class Workspace:
         self.scope.set((f"{MODELS[self.current][1]} • {MODELS[self.current][2]}. "
                         "Review exports archived measurements. An inference backend runs the registered panel.")
                        if frozen else INPUT_SCOPE[self.current])
+        scientific = catalogue()[self.current]["scientific"]
+        if isinstance(scientific, dict):
+            scientific = ("Exploratory spot detection. NASA training burden MAE "
+                          f"{scientific['nasa_training_bag_mae_foci_per_nucleus']:.3f} foci/nucleus; "
+                          "independent NASA biological validation is not established.")
+        self.scope.set(self.scope.get() + "\n\nResearch scope: " + scientific)
         physical_batch = not frozen and self.backend.get() == NPU
         issues = research_usb_issues(self.inventory, self.current) if physical_batch and self.inventory else []
         ready = values and self.inventory and not self.busy and not issues
@@ -170,6 +248,91 @@ class Workspace:
                                       else f"Located {len(entries)} registered artifacts. The runner checks the required identities.")
         else:
             self.scope_info.configure(text="")
+        self.save_runtime_button.configure(state="disabled" if self.busy or self.scanning else "normal")
+        self._selection_mode = self.mode.get()
+        if event:
+            self.remember_current()
+
+    def build_settings(self, panel):
+        import tkinter as tk
+        from tkinter import ttk
+        panel.columnconfigure(1, weight=1)
+        ttk.Label(panel, text=f"Data and results: {self.data}", wraplength=850).grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        ttk.Button(panel, text="Open data folder", command=lambda: self.open_directory(self.data)).grid(
+            row=1, column=0, sticky="w", pady=(0, 10))
+        ttk.Label(panel, text=("Choose existing Python executables. Blank fields use automatic discovery. "
+                              "Environment variables take precedence. No dependencies are installed here."),
+                  wraplength=850).grid(row=2, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        labels = {"nasa": "NASA / ResNet Python", "dnai": "DNAi Python",
+                  "spotiflow": "Spotiflow Python", "plus": "Kneron PLUS Python"}
+        self.runtime_vars, self.runtime_status = {}, {}
+        for index, (kind, label) in enumerate(labels.items()):
+            row = 3 + 2 * index
+            self.runtime_vars[kind] = tk.StringVar(value=self.preferences["runtimes"].get(kind, ""))
+            self.runtime_status[kind] = tk.StringVar()
+            ttk.Label(panel, text=label).grid(row=row, column=0, sticky="w", pady=4)
+            ttk.Entry(panel, textvariable=self.runtime_vars[kind]).grid(row=row, column=1, sticky="ew", padx=8)
+            ttk.Button(panel, text="Browse…", command=lambda k=kind: self.pick_runtime(k)).grid(row=row, column=2)
+            ttk.Label(panel, textvariable=self.runtime_status[kind], wraplength=850).grid(
+                row=row + 1, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        self.save_runtime_button = ttk.Button(panel, text="Save and refresh", command=self.save_runtime_settings)
+        self.save_runtime_button.grid(row=11, column=0, sticky="w", pady=8)
+        ttk.Label(panel, text=f"Preferences: {preferences_path(self.data)}", wraplength=850).grid(
+            row=12, column=0, columnspan=3, sticky="w", pady=6)
+
+    def pick_runtime(self, kind):
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(parent=self.root, title=f"Choose the existing {kind} Python executable",
+                                         filetypes=[("Python executable", "*.exe"), ("All files", "*")])
+        if path:
+            self.runtime_vars[kind].set(path)
+
+    def save_runtime_settings(self):
+        if self.busy or self.scanning:
+            return
+        try:
+            paths = checked_runtime_paths({kind: value.get() for kind, value in self.runtime_vars.items()})
+        except (OSError, ValueError) as exc:
+            self.error(str(exc))
+            return
+        self.preferences["runtimes"] = paths
+        self.remember_current(save=False)
+        if self.persist_preferences():
+            self.scan()
+
+    def update_runtime_status(self):
+        for kind, variable in self.runtime_status.items():
+            value = self.inventory["runtimes"][kind]
+            source = self.inventory.get("runtime_sources", {}).get(kind, "Discovery")
+            variable.set(f"{source}: {value or 'not found — choose an installed Python above'}")
+
+    def update_recents(self):
+        self.recent_box.configure(values=self.preferences["recent_results"])
+        if self.recent.get() not in self.preferences["recent_results"]:
+            self.recent.set(next(iter(self.preferences["recent_results"]), ""))
+
+    def open_recent(self):
+        if not self.recent.get():
+            return
+        folder = Path(self.recent.get())
+        if not folder.is_dir():
+            self.error(f"Results directory is no longer available: {folder}. Use Open result folder to locate it.")
+            return
+        self.review(folder)
+
+    def select_measurement(self, event=None):
+        selected = self.table.selection()
+        columns = self.table.cget("columns")
+        if selected and "item_id" in columns:
+            values = self.table.item(selected[0], "values")
+            index = columns.index("item_id")
+            if index >= len(values):
+                return
+            name = values[index]
+            if name in self.figures:
+                self.case.set(name)
+                self.show_overlay()
 
     def note(self, line):
         self.log.configure(state="normal")
@@ -178,8 +341,9 @@ class Workspace:
         self.log.configure(state="disabled")
 
     def scan(self):
-        if self.busy:
+        if self.busy or self.scanning:
             return
+        self.scanning = True
         self.refresh.configure(state="disabled")
         self.inventory = None
         self.selected()
@@ -202,12 +366,14 @@ class Workspace:
         path = filedialog.askopenfilename(parent=self.root, filetypes=[formats])
         if path:
             self.source.set(path)
+            self.remember_current()
 
     def pick_folder(self):
         from tkinter import filedialog
         path = filedialog.askdirectory(parent=self.root)
         if path:
             self.source.set(path)
+            self.remember_current()
 
     def build_acquisition(self):
         from tkinter import filedialog, simpledialog
@@ -247,6 +413,7 @@ class Workspace:
                 writer.writerows(rows)
             load_acquisitions(path, self.current)
             self.source.set(str(path))
+            self.remember_current()
             self.status.set(f"Imported {len(rows)} acquisitions • {path}. Additional replicate and exposure metadata can be entered in the CSV.")
         except (OSError, ValueError) as exc:
             self.error(str(exc))
@@ -314,6 +481,7 @@ class Workspace:
         from tkinter import messagebox
         if self.busy:
             return
+        self.remember_current()
         signal = self.data / "research_runs" / (".cancel_" + uuid4().hex)
         try:
             settings, job = make_job(self.repo, self.inventory, self.current, self.mode.get(), self.backend.get(),
@@ -419,6 +587,7 @@ class Workspace:
             self.book.select(self.results_tab)
             evidence = "recorded file hashes" if checksums else "original runner files • review provenance"
             self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
+            self.remember_review(folder)
         except (OSError, ValueError, KeyError, StopIteration) as exc:
             self.error(str(exc))
 
@@ -437,6 +606,12 @@ class Workspace:
         except (OSError, KeyError, ValueError) as exc:
             self.error(str(exc))
             return False
+
+    def remember_review(self, folder):
+        remember_result(self.preferences, folder)
+        self.recent.set(str(Path(folder).resolve()))
+        self.update_recents()
+        self.persist_preferences()
 
     def compare_results(self):
         from tkinter import filedialog
@@ -464,10 +639,16 @@ class Workspace:
 
     def open_files(self):
         if self.result_dir:
+            self.open_directory(self.result_dir)
+
+    def open_directory(self, folder):
+        try:
             if os.name == "nt":
-                os.startfile(str(self.result_dir))
+                os.startfile(str(folder))
             else:
-                self.status.set(str(self.result_dir))
+                self.status.set(str(folder))
+        except OSError as exc:
+            self.error(str(exc))
 
     def poll(self):
         while True:
@@ -476,17 +657,24 @@ class Workspace:
             except queue.Empty:
                 break
             if kind == "inventory":
+                self.scanning = False
                 self.inventory = value
                 self.device.set("KL720 • " + value["device"]["state"])
                 self.note(json.dumps({k: value[k] for k in ("data_root", "runtimes", "device")}, indent=2))
+                for warning in value.get("warnings", []):
+                    self.note(warning)
+                self.update_runtime_status()
                 self.refresh.configure(state="normal")
-                self.status.set("Ready • " + str(self.data))
+                self.status.set(("Review settings warnings in Runtime and log • " if value.get("warnings")
+                                 else "Ready • ") + str(self.data))
                 self.selected()
             elif kind == "scan_error":
+                self.scanning = False
                 self.refresh.configure(state="normal")
                 self.device.set("Discovery failed")
                 self.note(value)
                 self.status.set(value)
+                self.selected()
             elif kind == "log":
                 self.note(value)
                 try:
@@ -539,6 +727,7 @@ class Workspace:
         if self.busy:
             self.status.set("A job is active. Stop the CPU batch or wait for the guarded runner to finish.")
         else:
+            self.remember_current()
             self.root.destroy()
 
 

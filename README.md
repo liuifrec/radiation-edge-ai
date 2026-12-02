@@ -15,6 +15,7 @@ locally without CUDA or cloud inference.
 
 | Document | Purpose |
 | --- | --- |
+| [Windows setup, shortcuts and updates](docs/WINDOWS_LOCAL_SETUP.md) | Set up a permanent local application, reuse existing runtimes and reopen results |
 | [Windows research workspace and capability matrix](docs/RESEARCH_WORKSPACE.md) | Install, select a pipeline, import supported images or manifests and inspect results |
 | [Manuscript evidence index](manuscript/EVIDENCE_INDEX.md) | Figure recipes, scoped benchmark evidence, supplemental materials and prospective RP aims |
 | [Current project status](docs/PROJECT_STATUS.md) | Authoritative model/workstream status and immediate priorities |
@@ -27,11 +28,15 @@ locally without CUDA or cloud inference.
 
 ## Run compatible microscopy inputs on the local KL720
 
-On the configured Windows workstation, start the research application from the repository root.
+From the desired committed checkout, set up a permanent local application and launcher:
 
 ```powershell
-.\scripts\windows\start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data
+.\scripts\windows\setup_local_npu.ps1 -DataRoot D:\radiation-edge-ai-data
 ```
+
+Setup stages that exact source revision outside the development worktree, reuses a healthy managed GUI environment, and creates a stable launcher. It uses the scientific interpreters and qualified model artifacts already installed on the workstation. A fresh computer also needs those external prerequisites. See [installation, offline setup and updates](docs/WINDOWS_LOCAL_SETUP.md).
+
+The application remembers each pipeline's input and backend. **Settings** lets you choose existing scientific and PLUS interpreters; **Measurements → Recent results** reopens previous outputs. To work directly from a development checkout, the original `scripts/windows/start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data` command remains available.
 
 Choose **Research inputs**, your **Pipeline**, and **KL720 USB**. Select the compatible input and click **Run assay**. Read counts or burdens in **Measurements**, select a row to view its overlay, or choose **Show export files** for CSVs, case files and device receipts. R1 v2 and ResNet18 take paired FITC/DAPI crops. Spotiflow takes grayscale crops with optional labelled target masks. DNAi v3 takes 1024 × 1024 RGB fields at a declared 0.26 µm/pixel. [Example files and steps for all four models](docs/RESEARCH_ACQUISITIONS.md#run-a-registered-example-through-the-application)
 
