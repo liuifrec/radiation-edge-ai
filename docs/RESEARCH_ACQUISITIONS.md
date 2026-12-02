@@ -146,16 +146,13 @@ Get-ChildItem -LiteralPath $reports
 
 ## Install and operate from a stable local release
 
-Run the following from the trusted source revision. The release root can be separate from the model data root.
+Run the following from the committed source revision you want to install. Setup stages that exact source, reuses or creates the managed GUI environment and creates an everyday launcher. The release root can be separate from the model data root. [Complete setup and update guide](WINDOWS_LOCAL_SETUP.md)
 
 ~~~powershell
-$commit = git rev-parse HEAD
-.\scripts\windows\stage_research_release.ps1 -Commit $commit -ReleaseRoot D:\radiation-edge-ai-data\research-software
-$software = "D:\radiation-edge-ai-data\research-software\$commit\source\scripts\windows"
-& "$software\start_radedge_desktop.ps1" -DataRoot D:\radiation-edge-ai-data
+.\scripts\windows\setup_local_npu.ps1 -DataRoot D:\radiation-edge-ai-data
 ~~~
 
-Each version directory contains its source ZIP, archive SHA256, Git commit and stable launcher. The launcher uses the already configured local Python runtimes. To create the GUI environment offline, supply a populated, compatible wheelhouse to `install_research_workspace.ps1 -Wheelhouse D:\wheelhouse`. Scientific artifacts and the PLUS interpreter are discovered separately. Launching the frozen Spotiflow panel from the stable release also requires `RADEDGE_SPOTIFLOW_REFERENCE_REPO` pointing to the historical checkout whose launcher bytes match its archived smoke.
+Each version directory contains its source ZIP, archive SHA256, Git commit and source launcher. Repeating setup for an existing revision checks the archive and expected extracted source files before reusing them. To create the GUI environment offline, supply `-Wheelhouse D:\wheelhouse` with compatible GUI and build-dependency wheels. Scientific artifacts and the PLUS interpreter are discovered separately. Launching the historical frozen Spotiflow panel also requires `RADEDGE_SPOTIFLOW_REFERENCE_REPO` pointing to the checkout whose launcher bytes match its archived smoke. The integrated research-input route has its own recorded physical qualification.
 
 ## November 30 acquisition readout
 

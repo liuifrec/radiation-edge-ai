@@ -6,7 +6,9 @@ The candidate supports paired NASA fluorescence acquisitions, calibrated DNA-fib
 
 The four historical KL720 reference pipelines cover three measurement tasks. Each published development or engineering conclusion retains its specified dataset, backend and endpoint. [Four-model evidence](FOUR_MODEL_KL720_MILESTONE_20261130.md) · [Precision decision](NASA_RESNET18_NEURAL16_DEVELOPMENT_RESULTS.md)
 
-The December 1 acquisition checks cover live R1 and ResNet18 endpoints and three paired batch trials per model. Spotiflow’s integrated route stopped after upload, before inference. This candidate retains all descriptor fields, normalizes the representation of indexed quantization entries, and records the observed descriptors before validation. [Results and stopped gate](RESEARCH_ACQUISITION_RESULTS_20261201.md)
+The December 1 acquisition checks cover live R1 and ResNet18 endpoints and three paired batch trials per model. Spotiflow’s integrated route initially stopped after upload, before inference. Its descriptor representation correction subsequently passed the December 2 physical panel. The same campaign qualified ordinary-input DNAi v3 execution. [December 1 results and stopped gate](RESEARCH_ACQUISITION_RESULTS_20261201.md) · [December 2 results](RESEARCH_ACQUISITIONS.md#december-2-ordinary-input-kl720-runs)
+
+For everyday Windows use, the [local setup command](WINDOWS_LOCAL_SETUP.md) stages an identified committed revision, prepares or reuses the GUI environment, and creates a permanent launcher. The application remembers pipeline selections and recent result locations and offers saved runtime paths in Settings. These convenience changes do not add another physical model or change the existing numerical qualifications.
 
 ## Build and inspect the installed package
 
