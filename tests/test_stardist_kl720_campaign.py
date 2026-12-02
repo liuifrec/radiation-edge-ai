@@ -22,6 +22,26 @@ def test_heads_are_checked_separately_on_all_pixels():
         candidate.head_metrics(prob, dist, "distance", gates)
 
 
+def test_training_precision_uses_signed_codes_and_per_ray_scales(monkeypatch):
+    monkeypatch.syspath_prepend(str(path.parent))
+    from stardist_training_precision import nearest
+
+    x = np.array([[[[-70, 0.37, 70]], [[-20, 0.37, 20]]]], dtype=np.float32)
+    projected, clipped = nearest(
+        x,
+        {
+            "onnx_shape": list(x.shape),
+            "shape": list(x.shape),
+            "bitw": 8,
+            "ch_dim": 1,
+            "scale": [1, 2],
+            "radix": [1, 2],
+        },
+    )
+    np.testing.assert_array_equal(projected, [[[[-64, 0.5, 63.5]], [[-16, 0.375, 15.875]]]])
+    assert clipped == 4 / 6
+
+
 def test_same_count_does_not_imply_instance_or_morphology_agreement():
     pytest.importorskip("scipy.sparse.csgraph")
     archived = np.zeros((8, 8), dtype=np.int32)

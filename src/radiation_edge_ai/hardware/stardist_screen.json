@@ -13,9 +13,10 @@
     "optimized_fp32": "16/16 fields passed with the same maximum raw-head errors and all 250 native instances recovered.",
     "kl720_ip": "The original graph's fresh KL720 report assigns 18 operations to CPU in three nearest-neighbor decoder expansion blocks.",
     "fixed_repeat_fp32": "Distinct constant-kernel replacement passed three isolated block proofs and matched all 13,516,800 ancestor output floats and every nuclear label on the 16 readout fields.",
-    "bie": "not attempted",
-    "nef": "not attempted",
-    "physical_kl720": "not attempted",
+    "fixed_repeat_ip": "Optimized FP32 preserved full bitwise parity with the parent ONNX. Fresh target-720 placement reported zero CPU nodes and 73.9706 estimated FPS.",
+    "bie": "Clean default INT8 simulation finished on 16 fields after calibration on 12 pixel-disjoint training fields. 260 predicted vs 250 native nuclei, 243 matched at IoU >= 0.5, F1 0.95294, count drift 4%. One field passed every individual criterion. The first BIE was disqualified before readout for duplicated source pixels.",
+    "nef": "Blocked by clean INT8 BIE numerical and instance fidelity",
+    "physical_kl720": "Blocked before NEF qualification",
     "cpu_warm_median_seconds_per_crop": 0.3068413999862969
   },
   "biological_accuracy": {
@@ -54,6 +55,19 @@
     "original_placement": ["scratch/installed_kl720_campaign_20261202_r01/stardist_place_01/artifacts/001_model_fx_report.json", "0c813e9887ed7e447cc32b9b9199554aa8f8f51c67988f8f361c5074b8c68226"],
     "fixed_repeat_graph": ["scratch/installed_kl720_campaign_20261202_r01/stardist_repeat_01/stardist.onnx", "0a022e61a450b4e627809938bc8ecad6177c9394c197231215a510e420ea90d3"],
     "fixed_repeat_parity": ["scratch/installed_kl720_campaign_20261202_r01/stardist_repeat_01/parity.json", "c33115488529405f928061db1600908e87e1a5c24a2d70f2e2495e129abeb3c9"],
+    "fixed_repeat_optimized_onnx": ["scratch/installed_kl720_campaign_20261202_r01/stardist_repeat_opt_01/optimized.onnx", "206a7e4ca94a1ed71fd7c47820e82b1475326ed93c0eef913deba000f8556ec4"],
+    "fixed_repeat_optimized_parity": ["scratch/installed_kl720_campaign_20261202_r01/stardist_repeat_optimized_parity_01/parity.json", "d923eb4706e491bfc9aa453ed05e5de73cd1dfb1de1b4ed8393b55518c01b3e0"],
+    "fixed_repeat_placement": ["scratch/installed_kl720_campaign_20261202_r01/stardist_repeat_place_01/artifacts/001_model_fx_report.json", "e84796a84a2c687d1c161ac7c3be9c93d5976f9a9ccb635e06382ac138112041"],
+    "split_audit": ["scratch/installed_kl720_campaign_20261202_r01/stardist_effective_split_audit.json", "71374c53d46c2732ef0a719c782c0a32a803661e03fd2fa64cd2272cb37c429c"],
+    "clean_ptq_inputs": ["scratch/installed_kl720_campaign_20261202_r01/stardist_ptq_inputs_clean12_01/inputs.json", "da918fab71b6c9a5668db46c60aa2623a06fd776a5fe77a69682d122855672af"],
+    "training_sources": ["scratch/installed_kl720_campaign_20261202_r01/stardist_training_sources_01/source.json", "682bfcafb287b2b91379b722dacbbdc46fb6c7431bd192018b9a574952bca731"],
+    "disqualified_unscored_bie": ["scratch/installed_kl720_campaign_20261202_r01/stardist_standard_int8_01/stardist_fixed_repeat.bie", "07fd8300296c3a8da1efe4d407b4c5b8006073928d0be5902abefd1999dfc737"],
+    "clean_bie": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_int8_01/stardist_fixed_repeat.bie", "2e4ff49dfcd3737c348e2373a953b2388a462b8e8a8f5f78dc137b66b34364f5"],
+    "clean_bie_precision": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_int8_01/kneron_flow/model_fx_report.json", "59fa0744a9efbe9bec36523e9bc5f6af174564f380fd463bdd9418ce3fb24381"],
+    "clean_bie_generation": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_int8_01/worker.json", "927bfe318230fbcb904236cddc4c443f72a44eb7922039a1c2ad582670f94578"],
+    "clean_bie_readout": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_readout_01/readout.json", "731b5d2c3eb24786d7de0e462ed0481ddebd119975390bc7ca8568d853083eff"],
+    "clean_bie_readout_launch": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_readout_01/job-6c505dbcd61a/launch.json", "88803269cca69fbfdf9dad51b38fd1ce9f81b7e3c316daca25d3be9186bab74d"],
+    "clean_bie_engineering_score": ["scratch/installed_kl720_campaign_20261202_r01/stardist_clean12_score.json", "855e09f36074f51e27181ca9fc34b2501bffd04f814a64c7df77dd8610fd1c21"],
     "comparison": [
       "scratch/mission_platform_v2/mnfinder/comparison-02/summary.json",
       "3c76aecf6611233f3ef33dd399dc6683d146eaf6350fbd87e39e55375872b26f"

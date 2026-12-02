@@ -256,17 +256,19 @@ def generate(inputs_digest):
         write(out / "worker.json", report)
 
 
-def field_readout(inputs_digest, bie_digest, begin, end):
+def field_readout(inputs_digest, bie_digest, begin, end, role):
     import ktc
 
     out, inputs, bie = Path("/evidence"), Path("/inputs"), Path("/model/stardist_fixed_repeat.bie")
     gate = prepared(inputs, inputs_digest)
+    expect(role in {"calibration", "readout"}, "Unknown simulator population")
+    members = gate[role]
     expect(
-        sha(bie) == bie_digest and 0 <= begin < end <= len(gate["readout"]),
+        sha(bie) == bie_digest and 0 <= begin < end <= len(members),
         "Different BIE or field range",
     )
     for index in range(begin, end):
-        row = gate["readout"][index]
+        row = members[index]
         witness = out / f"field-{index:02d}.json"
         key = {
             "id": row["id"],
@@ -327,7 +329,7 @@ def field_readout(inputs_digest, bie_digest, begin, end):
         tmp = attempt / "completed.json"
         write(tmp, {**key, "heads": verified, "raw": raw})
         os.replace(str(tmp), str(witness))
-        print(f"{index + 1}/16 {row['id']}", flush=True)
+        print(f"{index + 1}/{len(members)} {row['id']}", flush=True)
 
 
 def vendor_run(model, inputs, output, work, worker_args, budget):
@@ -421,7 +423,8 @@ def readout(args):
         and bie_result["bie_sha256"] == bie_sha,
         "Incomplete or changed BIE",
     )
-    prepared(args.inputs, digest)
+    members = prepared(args.inputs, digest)
+    role = "calibration" if args.phase == "training-readout" else "readout"
     out = args.output.resolve()
     ident = {
         "candidate": CANDIDATE,
@@ -433,6 +436,8 @@ def readout(args):
         "bie_sha256": bie_sha,
         "readout_parity_sha256": ORIGINAL_PARITY,
     }
+    if role == "calibration":
+        ident["role"] = "training_only_precision_diagnostic"
     if args.resume:
         expect(
             read(out / "readout.json") == ident,
@@ -441,7 +446,7 @@ def readout(args):
     else:
         out.mkdir(parents=True, exist_ok=False)
         write(out / "readout.json", ident)
-    expect(0 <= args.start < args.stop <= 16, "Expected zero-based [start,stop) in 0..16")
+    expect(0 <= args.start < args.stop <= len(members[role]), "Invalid simulator field range")
     work = out / ("job-" + uuid.uuid4().hex[:12])
     work.mkdir()
     return vendor_run(
@@ -449,7 +454,7 @@ def readout(args):
         args.inputs,
         out,
         work,
-        ["--readout", digest, bie_sha, str(args.start), str(args.stop)],
+        ["--readout", digest, bie_sha, str(args.start), str(args.stop), role],
         1800,
     )
 
@@ -484,7 +489,8 @@ def score_bie(args):
         and generated["inputs_sha256"] == digest == result["inputs_sha256"]
         and generated["candidate"] == CANDIDATE
         and sha(fpath) == result["precision_report_sha256"]
-        and set(result["precision"].values()) == {"int8"}
+        and result["precision"]
+        == dict.fromkeys(("input", "output", "cpu", "datapath", "weight"), "int8")
         and all(
             physical_bits["kdp720/" + k + " bitwidth"] == v for k, v in result["precision"].items()
         )
@@ -518,7 +524,15 @@ def score_bie(args):
             artifact = item["heads"][h]
             filename = args.bie / artifact["file"]
             expect(sha(filename) == artifact["sha256"], "Changed BIE head")
-            actual.append(np.load(filename, allow_pickle=False))
+            a = np.load(filename, allow_pickle=False)
+            channels = 1 if h == "probability" else 32
+            expect(
+                a.shape == (1, channels, 160, 160)
+                and a.dtype == np.float32
+                and np.isfinite(a).all(),
+                "Invalid returned BIE head",
+            )
+            actual.append(a)
         with np.load(path, allow_pickle=False) as data:
             delta = [
                 np.abs(a.astype(np.float64) - data[h])
@@ -583,6 +597,9 @@ def score_bie(args):
             },
             "policy_sha256": POLICY_HASH,
             "readout_sha256": sha(args.bie / "readout.json"),
+            "inputs_sha256": digest,
+            "split_audit_sha256": SPLIT_AUDIT,
+            "field_receipts_sha256": [sha(args.bie / f"field-{i:02d}.json") for i in range(16)],
         },
     )
     return 0 if passed else 2
@@ -593,7 +610,7 @@ if __name__ == "__main__":
         generate(sys.argv[2])
         sys.exit(0)
     if sys.argv[1:2] == ["--readout"]:
-        field_readout(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]))
+        field_readout(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
         sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     stages = parser.add_subparsers(dest="phase", required=True)
@@ -601,21 +618,22 @@ if __name__ == "__main__":
         ("prepare", ("placement", "training", "parent", "audit", "output")),
         ("quantize", ("placement", "model", "inputs", "output")),
         ("readout", ("bie", "inputs", "output")),
+        ("training-readout", ("bie", "inputs", "output")),
         ("score", ("root", "parent", "generation", "inputs", "bie", "output")),
     ):
         sub = stages.add_parser(name)
         for p in params:
             sub.add_argument(p, type=Path)
-        if name == "readout":
+        if name in {"readout", "training-readout"}:
             sub.add_argument("--start", type=int, default=0)
-            sub.add_argument("--stop", type=int, default=16)
+            sub.add_argument("--stop", type=int, default=12 if name == "training-readout" else 16)
             sub.add_argument("--resume", action="store_true")
     arg = parser.parse_args()
     if arg.phase == "prepare":
         prepare(arg)
     elif arg.phase == "quantize":
         sys.exit(quantize(arg))
-    elif arg.phase == "readout":
+    elif arg.phase in {"readout", "training-readout"}:
         sys.exit(readout(arg))
     else:
         sys.exit(score_bie(arg))

@@ -43,7 +43,27 @@ Only a complete optimized FP32 pass is eligible for the separate placement comma
 & $py -B -u scripts/analysis/screen_stardist_kl720.py place "$campaign\stardist_opt_repeat" "$campaign\stardist_place_repeat" --optimized-parity "$campaign\stardist_optimized_parity_repeat\parity.json"
 ```
 
-The calibration plan reserves 14 original training TIFFs from five RPE1 acquisition folders. Both test acquisition folders and all validation images are excluded. Two training images share an acquisition folder with one unused validation image. Retain source and file membership for any future quantization run. The public test set supplies engineering characterization and is excluded from calibration and tuning.
+The fixed-repeat vendor optimizer preserved all 13,516,800 ancestor head values and all instance labels. Its fresh whole-graph IP report returned **zero CPU nodes**, with an estimate of 73.9706 frames/s. Physical timing requires a working qualified NEF and device measurements. [Fixed-repeat graph and placement identities](../src/radiation_edge_ai/hardware/stardist_screen.json)
+
+### Calibration split correction
+
+The original Git tree identified 14 training TIFFs in five RPE1 acquisition folders distinct from the two test folders. Each file had a distinct Git blob and SHA256. Independent decoding found that training `2022-05-26_RPE1/images/1.tif` and test `2023-05-31_misc/images/1.tif` contain the same complete 768 × 869 uint16 image. Their 320 × 320 crops and staged tensors were identical. The first generated BIE, `07fd8300296c3a8da1efe4d407b4c5b8006073928d0be5902abefd1999dfc737`, is disqualified and has no readout.
+
+The corrected candidate removes that entire training acquisition, including its second field. All 12 remaining training fields and all 16 original engineering fields have distinct full-image pixels, crop pixels, normalized tensors and file identities. A separate decoder verified all 28. The loader binds the source, the staged arrays and the readout order to the split audit. The numerical and instance criteria remain those frozen before any BIE results. [Revised split protocol](STARDIST_CALIBRATION_V2.json) · [Decoded-pixel audit](../scripts/analysis/audit_stardist_splits.py)
+
+### Default INT8 simulation
+
+The clean 6,403,660-byte BIE returned both ordered heads on all 16 fields. Kneron's quantization report records INT8 input, output, weights, datapath and CPU precision. The native StarDist decoder produced 260 simulated instances against 250 native instances, with 243 one-to-one matches at IoU ≥ 0.5. The pooled count difference was 4% (limit 2%) and F1 was 0.95294 (minimum 0.98). One field met every field criterion. An independent implementation reproduced the field metrics and pooled results from the returned arrays and archived native masks. The failed BIE gate stops NEF compilation and physical qualification for this candidate. [Score, inputs and model identities](../src/radiation_edge_ai/hardware/stardist_screen.json)
+
+| Per-field fidelity check | Worst across 16 fields | Frozen limit | Fields outside limit |
+| --- | ---: | ---: | ---: |
+| Mean absolute probability error | 0.01865 | ≤0.02 | 0 |
+| Maximum absolute probability error | 0.64999 | ≤0.20 | 14 |
+| Mean absolute ray error | 0.90551 px | ≤0.50 px | 5 |
+| 95th percentile absolute ray error | 4.75068 px | ≤2.00 px | 5 |
+| Absolute instance count error | 2 | ≤1 | 2 |
+| Foreground Dice | 0.79028 | ≥0.95 | 15 |
+| Relative change in mean nucleus area | 37.77% | ≤5% | 15 |
 
 ## Reproduce the fixed-repeat candidate
 
@@ -57,3 +77,17 @@ $repeatHash = (Get-Content -Raw "$campaign\stardist_repeat_opt_new\screen.json" 
 & $py -B -u scripts/analysis/stardist_fixed_repeat.py $root "$campaign\stardist_fp32_01" "$campaign\stardist_repeat_parity_new" --optimized $repeatGraph --optimized-sha256 $repeatHash
 & $py -B -u scripts/analysis/screen_stardist_kl720.py place "$campaign\stardist_repeat_opt_new" "$campaign\stardist_repeat_place_new" --optimized-parity "$campaign\stardist_repeat_parity_new\parity.json"
 ```
+
+### Verify the clean calibration and read the BIE
+
+The measured source cache is `$campaign\stardist_training_sources_01`. Its `source.json` records the pinned upstream raw URL, Git blob ID and SHA256 for every original training TIFF. The separate prior `stardist_ptq_inputs_01` directory is used only to audit the original contaminated split. The following commands create fresh output paths. Calibration uses the independently audited 12 training fields.
+
+```powershell
+& $py -B scripts/analysis/audit_stardist_splits.py $root "$campaign\stardist_training_sources_01" "$campaign\stardist_fp32_01" "$campaign\stardist_ptq_inputs_01" "$campaign\split_audit_repeat.json"
+& $py -B scripts/analysis/stardist_bie.py prepare "$campaign\stardist_repeat_place_01" "$campaign\stardist_training_sources_01" "$campaign\stardist_fp32_01" "$campaign\split_audit_repeat.json" "$campaign\stardist_clean_inputs_new"
+& $py -B scripts/analysis/stardist_bie.py quantize "$campaign\stardist_repeat_place_01" "$campaign\stardist_repeat_opt_01" "$campaign\stardist_clean_inputs_new" "$campaign\stardist_clean_bie_new"
+& $py -B scripts/analysis/stardist_bie.py readout "$campaign\stardist_clean_bie_new" "$campaign\stardist_clean_inputs_new" "$campaign\stardist_clean_readout_new"
+& $py -B scripts/analysis/stardist_bie.py score $root "$campaign\stardist_fp32_01" "$campaign\stardist_clean_bie_new" "$campaign\stardist_clean_inputs_new" "$campaign\stardist_clean_readout_new" "$campaign\stardist_clean_score_new.json"
+```
+
+To resume a partial `readout`, repeat the same command and add `--resume`. For scheduled segments, use a zero-based half-open interval such as `--start 0 --stop 4` followed by `--resume --start 4 --stop 16`. Each completed field binds its input, BIE, two floating-point heads and raw outputs. An interrupted field keeps its attempt directory. The scorer requires all 16 fields and checks the actual vendor-reported precision and BIE file identity.
