@@ -44,3 +44,16 @@ Only a complete optimized FP32 pass is eligible for the separate placement comma
 ```
 
 The calibration plan reserves 14 original training TIFFs from five RPE1 acquisition folders. Both test acquisition folders and all validation images are excluded. Two training images share an acquisition folder with one unused validation image. Retain source and file membership for any future quantization run. The public test set supplies engineering characterization and is excluded from calibration and tuning.
+
+## Reproduce the fixed-repeat candidate
+
+Use the same `$py`, `$root`, `$campaign` and `PYTHONPATH` as above. The comparison reads the authenticated initial neural heads, normalized inputs and masks. Each new output path must be unused. The optimizer expects the registered fixed-repeat graph and its original comparison receipt in the measured `stardist_repeat_01` directory.
+
+```powershell
+& $py -B -u scripts/analysis/stardist_fixed_repeat.py $root "$campaign\stardist_fp32_01" "$campaign\stardist_repeat_proof_new"
+& $py -B -u scripts/analysis/screen_stardist_kl720.py optimize "$campaign\stardist_repeat_01" "$campaign\stardist_repeat_opt_new"
+$repeatGraph = "$campaign\stardist_repeat_opt_new\optimized.onnx"
+$repeatHash = (Get-Content -Raw "$campaign\stardist_repeat_opt_new\screen.json" | ConvertFrom-Json).artifacts.'optimized.onnx'
+& $py -B -u scripts/analysis/stardist_fixed_repeat.py $root "$campaign\stardist_fp32_01" "$campaign\stardist_repeat_parity_new" --optimized $repeatGraph --optimized-sha256 $repeatHash
+& $py -B -u scripts/analysis/screen_stardist_kl720.py place "$campaign\stardist_repeat_opt_new" "$campaign\stardist_repeat_place_new" --optimized-parity "$campaign\stardist_repeat_parity_new\parity.json"
+```

@@ -1,6 +1,7 @@
 """Prove and test the single frozen replacement of StarDist nearest replication blocks."""
 
 import argparse
+import hashlib
 from collections import Counter
 from pathlib import Path
 
@@ -182,6 +183,9 @@ def evaluate(root, parent, output, optimized=None, digest=None):
     require_sha(parent / "stardist.onnx", ORIGINAL)
     require_sha(parent / "parity.json", ORIGINAL_PARITY)
     previous = load(parent / "parity.json")
+    policy_digest = hashlib.sha256(POLICY.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    if policy_digest != previous["policy_sha256"]:
+        raise ValueError("The FP32 acceptance policy differs from the frozen parent run")
     panel_file, native_file = root / "panel-01/panel.json", root / "stardist-native-02/native.json"
     require_sha(native_file, NATIVE)
     require_sha(panel_file, PANEL)
@@ -200,7 +204,7 @@ def evaluate(root, parent, output, optimized=None, digest=None):
     result = {
         "phase": "optimized_fp32" if optimized else "onnx_fp32",
         "variant": VARIANT,
-        "policy_sha256": previous["policy_sha256"],
+        "policy_sha256": policy_digest,
         "weight_sha256": WEIGHTS,
         "graph_sha256": sha256_file(graph),
         "native_sha256": NATIVE,
