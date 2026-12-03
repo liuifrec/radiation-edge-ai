@@ -1,12 +1,21 @@
-# Evidence for the first methods manuscript and prospective RP
+# Evidence for the four-route microscopy methods study
 
-**Working title**
+## Merged reviewer evidence, December 3, 2026
 
-A ground-based multi-model edge AI platform for quantitative radiation microscopy
+The workstation study asks which measurements survive fixed-point conversion, whether interrupted acquisition can reproduce local outputs, and how much time and host CPU each workflow uses. R1 and ResNet18 measure burden, Spotiflow localizes foci and DNAi measures DNA fibers. The claim matrix identifies each comparator, scientific unit, source count and cohort. [Four-route evidence summary](../docs/reviewer_revision/README.md) · [Claim and evidence matrix](../docs/reviewer_revision/CLAIM_EVIDENCE_MATRIX.csv)
 
-**Primary contribution**
+| Figure | Plotted evidence |
+| --- | --- |
+| 1. Spot localization | CPU and KL720 predicted coordinates for one NASA crop, plus paired differences in target-mask counts on 47 crops. [Point coordinates](../reader/figures/data/spot_points.csv) · [Count pairs](../reader/figures/data/spot_counts.csv) |
+| 2. ResNet18 precision | Simulator displacement from native FP32 in foci/nucleus on 24 development sample means and 12 exposed-minus-sham contrasts from two sources. [Sample means](../reader/figures/data/bag_pairs.csv) · [Matched contrasts](../reader/figures/data/matched_contrasts.csv) |
+| 3. Physical submissions | USB send-through-receive times for 2,244 historical transactions. R1 contributed 2,058 nuclei, DNAi 27 windows and Spotiflow 63 crops. ResNet18 ran the same 48 training nuclei twice, with 48 submissions per run. [Individual timings](../reader/figures/data/usb_calls.csv) |
+| 4. Recovery and packet formation | A 12-slot CPU virtual schedule and four later paced six-slot CPU/KL720 traces on stored inputs. The local packet repeated after restart within each backend. [CPU schedule](../reader/figures/data/historical_schedule.csv) · [Paced traces](../reader/figures/data/physical_missions.csv) |
+| 5. Deployment boundaries | Recorded replay, Windows host and physical USB stages, with prospective microscope and transmission stages. [Component and evidence states](../reader/figures/data/deployment.csv) |
+| 6. Workflow resources | Verified throughput and host core-seconds per acquisition across 64 paired fresh/resident blocks in the original campaign, plus paced Spotiflow and TIFF-preview latency. [Session rows](../reader/figures/data/performance_arms.csv) · [Input membership](../reader/figures/data/performance_membership.csv) |
 
-Researchers can run local measurements with explicit assay and backend identities, inspect scientific outputs and trace each result to its inputs and model. The paper can report current public-data accuracy and measured deployment fidelity within each named population. A prospective RP can build on these results before a source-independent study is complete.
+The [standalone reader guide](../reader/figures/README.md) gives one offline command per figure, the pinned dependencies and checks for all 18 PNG, PDF and numerical outputs. It rebuilds from derived tables. Repeating the original physical inference requires the source microscopy, registered models and licensed KL720 runtime. The later six-pair DNAi restricted-CPU analysis used a separate count-and-spatial-identity criterion on one training field. Its source is the [sensitivity arm table](../docs/reviewer_revision/dnai_sensitivity_arms.csv) and its [paired results](../docs/reviewer_revision/DNAI_SENSITIVITY_RESULTS.md).
+
+The v4 package records scientific source `75d0339a`. The final plotting-name correction at the reviewed PR head `7da111ef` reproduced the same figure bytes. PR #67 merged on December 3 (Japan time) at `6fdb0413`. All six jobs passed on the reviewed head and on the merge. The installed Windows application is `98b66fa`; its physical example acquisitions used `8f4da80`. [Reader package at the immutable merge](https://github.com/liuifrec/radiation-edge-ai/tree/6fdb04134dacc47666c58be2a58ac68286408b0d/reader/figures) · [Reviewed head CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46841316386) · [Merged main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46996170443) · [Installed application evidence](../docs/INSTALLED_KL720_ACCEPTANCE_20261202.md)
 
 ## Installed application evidence, December 2
 
@@ -15,6 +24,8 @@ The efficiency study used original training/development images across four route
 The shortcut launched the committed Windows application for four authenticated examples. Four uploads, 12 verified replies, endpoint agreement, and the paired CPU/KL720 timing are recorded with their input membership and device identity. These observations establish deployed workflow agreement on the named witnesses. [Measurements, limits and reproduction](../docs/INSTALLED_KL720_ACCEPTANCE_20261202.md)
 
 ## December 1 methods evidence map
+
+The December 1 working title was “A ground-based multi-model edge AI platform for quantitative radiation microscopy.” The four entries below document that historical figure map.
 
 | Figure | Evidence and membership | Scope |
 | --- | --- | --- |

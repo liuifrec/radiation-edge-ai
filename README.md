@@ -16,9 +16,11 @@ locally without CUDA or cloud inference.
 | Document | Purpose |
 | --- | --- |
 | [Windows setup, shortcuts and updates](docs/WINDOWS_LOCAL_SETUP.md) | Set up a permanent local application, reuse existing runtimes and reopen results |
+| [Four-route measurement evidence](docs/reviewer_revision/README.md) | Compare deployment agreement with assay reference measurements and inspect the separate DNAi CPU sensitivity study |
+| [Rebuild the six main figures](reader/figures/README.md) | Plot the included measurement tables offline and verify the outputs without model weights or hardware |
 | [KL720 efficiency study](docs/KL720_EFFICIENCY_REPRODUCTION.md) | Reproduce paired fresh and resident workflows, paced acquisition replay and host-resource measurements |
 | [Windows research workspace and capability matrix](docs/RESEARCH_WORKSPACE.md) | Install, select a pipeline, import supported images or manifests and inspect results |
-| [Manuscript evidence index](manuscript/EVIDENCE_INDEX.md) | Figure recipes, scoped benchmark evidence, supplemental materials and prospective RP aims |
+| [Manuscript evidence index](manuscript/EVIDENCE_INDEX.md) | Find the current figure inputs, source revisions, assay-specific references and earlier evidence maps |
 | [Current project status](docs/PROJECT_STATUS.md) | Authoritative model/workstream status and immediate priorities |
 | [Progress evidence through 2026-11-24](docs/PROGRESS_EVIDENCE_20261124.md) | Reported measurements, source identities, failed candidates and evidence limits |
 | [Release candidate notes](docs/RELEASE_CANDIDATE.md) | Package identity, supported workflows, installation checks and external assets |
@@ -69,7 +71,7 @@ precision variants do not increase the architecture-family count.
 ## Development priorities
 
 1. Keep the four supported KL720 routes usable on compatible microscopy inputs. Record source identities, overlays, endpoint measurements and device receipts for each new batch. [Windows operator guide](docs/RESEARCH_WORKSPACE.md)
-2. Evaluate the released MNFinder Attention graph for micronuclei per 100 primary nuclei. The next decision is whether the existing graph fits the KL720. [Native results, compiler limit and next bounded check](docs/PLATFORM_DEVELOPMENT_ROADMAP.md#next-deployment-cycle)
+2. Assess a replacement graph for MNFinder Attention. The KL720 placement report listed 25 CPU operations, including eight decoder upsampling tiles and a reciprocal in Softmax. The released graph failed the all-neural gate. A successor must preserve the native outputs and demonstrate full-neural placement before quantization. [Placement evidence](docs/CANDIDATE_INVESTIGATIONS_20261202.md#mnfinder-attention) · [Native micronucleus and primary-nucleus endpoints](docs/MNFINDER_PUBLIC_MICRONUCLEI.md)
 3. Preserve the independent-source NASA study design and the methods evidence for subsequent research. [Prospective study protocol](docs/NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md) · [Manuscript evidence](manuscript/EVIDENCE_INDEX.md)
 
 The [integration plan](docs/POC_INTEGRATION_PLAN.md) defines completion criteria.
@@ -174,10 +176,7 @@ Windows launchers and pinned demonstration manifests. Research inference
 uses the registered models, and physical replay additionally uses the
 qualified PLUS environment and historical receipts. [Installation and artifact access](docs/RELEASE_CANDIDATE.md)
 
-All six main CI jobs passed on `418c656`, which integrated PRs #53–58.
-The matrix covers offline Python 3.9/3.11, NASA training and ONNX contracts
-on both versions, and two Windows jobs for launcher and desktop routing.
-The physical measurements are documented separately. [Main CI results](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823) · [Four-model milestone](docs/FOUR_MODEL_KL720_MILESTONE_20261130.md)
+The December 3 reviewer-evidence merge was `6fdb0413` (PR #67). All six CI jobs passed on that main revision. The physical acquisitions used `8f4da80`, and the installed Windows application uses `98b66fa`. The November 30 integration of PRs #53–58 at `418c656` also passed all six jobs. [Reviewer-evidence merge](https://github.com/liuifrec/radiation-edge-ai/pull/67) · [December 3 main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46996170443) · [November 30 main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823) · [Installed application and acquisition records](docs/INSTALLED_KL720_ACCEPTANCE_20261202.md)
 
 ## Research direction
 
