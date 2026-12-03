@@ -1,8 +1,10 @@
 # Project status
 
-**Updated December 2, 2026 (Japan time).** The immediate priority is ordinary microscopy acquisition on the local KL720 through the Windows application. Select a model, submit compatible images and retrieve measurements, overlays and a physical execution receipt. [Operator instructions](RESEARCH_WORKSPACE.md)
+**Updated December 3, 2026 (Japan time).** Four routes have qualified on the Windows workstation and physical KL720. NASA R1 v2 and ResNet18 INT16 estimate 53BP1 burden, Spotiflow general localizes foci and DNAi v3 reconstructs DNA fibers. For each route, the evidence identifies the output used for engineering comparison and the scope of the biological reference. [Reviewer evidence and assay results](reviewer_revision/README.md) · [Rebuild the six figures offline](../reader/figures/README.md) · [Windows operator instructions](RESEARCH_WORKSPACE.md)
 
-PRs #62–65 merged into main at `3da0647a9a9d13bbc3ea1edc846560aa93e39e0a`. All six CI jobs passed. The installed source is `98b66fa` and its four physical acquisitions used `8f4da80`. The separate efficiency campaign completed 1,776 verified acquisitions in 213 sessions on the same Windows workstation. Fresh Spotiflow was faster on KL720 in all eight pairs. Each resident route had a higher median throughput on CPU. DNAi used fewer host core-seconds on KL720. Its energy cost remains unmeasured. [Merged CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46794437656) · [Results and reproducible commands](KL720_EFFICIENCY_REPRODUCTION.md)
+On December 2, PRs #62–65 merged at `3da0647a` and all six main CI jobs passed. The installed source is `98b66fa` and its four physical acquisitions used `8f4da80`. The original efficiency study (PR #66) completed 1,776 verified acquisitions in 213 sessions. Fresh Spotiflow was faster on KL720 in all eight pairs. Each resident route had higher median throughput on CPU. DNAi used fewer host core-seconds on KL720. Whole-system energy remains unmeasured. [December 2 integration CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46794437656) · [Original efficiency results](KL720_EFFICIENCY_REPRODUCTION.md)
+
+PR #67 added a separate restricted-CPU DNAi comparison. Across six paired technical blocks on one training field, the median within-pair KL720/CPU ratios were 0.916 for verified fields/s and 0.846 for host core-seconds/field. Admission required fiber count and spatial identity. Tract-length equivalence and accuracy on independent fields remain open. Different runs and admission rules limit comparisons with the original campaign. [Frozen protocol](reviewer_revision/DNAI_SENSITIVITY_PROTOCOL.md) · [Paired results and intervals](reviewer_revision/DNAI_SENSITIVITY_RESULTS.md)
 
 The installed Windows application passed all four registered examples on KL720 0xAA06244C. Four uploads produced 12 verified replies. Named examples preserve acquisition metadata and can be previewed or replaced with compatible research images. A separate two-nucleus R1 batch used one resident model per backend. [Installed results and timings](INSTALLED_KL720_ACCEPTANCE_20261202.md) · [Setup and updates](WINDOWS_LOCAL_SETUP.md)
 
@@ -97,7 +99,9 @@ The historical [integration plan](POC_INTEGRATION_PLAN.md) records the source re
 
 ## Software and freeze status
 
-All six main CI jobs passed on `418c656`. Device evidence comes from the identified physical runs above. [Main CI results](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823)
+The v4 evidence package records scientific source `75d0339a`. The final reviewed head `7da111ef` corrected a plotting-variable name and retained identical figure outputs. PR #67 merged at `6fdb0413` on December 3 (Japan time). All six CI jobs passed on the reviewed head and the merged main revision. [Reviewed head CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46841316386) · [Merged main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46996170443) · [Figure sources at the merge](https://github.com/liuifrec/radiation-edge-ai/tree/6fdb04134dacc47666c58be2a58ac68286408b0d/reader/figures)
+
+All six main CI jobs also passed on the November 30 integration at `418c656`. [November 30 CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823)
 
 At the November 24 base, [GitHub CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/45304236354)
 passed all six jobs, including native Windows NASA and desktop checks. During
@@ -118,8 +122,8 @@ artifact backup and a restoration check remain unconfirmed here. See
 ## Ordered next milestones
 
 1. Run the [Windows workspace](RESEARCH_WORKSPACE.md) with supported inputs and retain assay-level outputs, model identities and timing.
-2. Use the instrumented MNFinder result to assess a separate implementation of its spatial replication and Softmax only if the original endpoints can be preserved. The complete report identified 25 CPU-listed operations. The full-neural gate blocks PTQ on the existing graph. [Candidate investigations](https://github.com/liuifrec/radiation-edge-ai/pull/63)
-3. Assemble the [methods manuscript](../manuscript/EVIDENCE_INDEX.md) from the public demonstrations and physically measured deployments.
+2. Evaluate a separately identified MNFinder graph that replaces decoder spatial replication and the Softmax operation. The placement report for the released graph listed 12 reshapes, four transposes, eight feature-map tiles and one reciprocal (25 CPU-listed operators). The all-neural gate stopped quantization. A replacement requires native-output parity and a fresh all-neural placement result. [Measured placement](CANDIDATE_INVESTIGATIONS_20261202.md#mnfinder-attention) · [Original acceptance criteria](MNFINDER_ENGINEERING_V1.json)
+3. Use the [claim and evidence matrix](reviewer_revision/CLAIM_EVIDENCE_MATRIX.csv) and [figure package](../reader/figures/README.md) for methods review. Each assay has its own reference, units and cohort.
 4. Develop the prospective RP using the [independent-source protocol](NASA_INDEPENDENT_SOURCE_CAMPAIGN_20261130.md). Preserve the [clipping analysis](NASA_RESNET18_SATURATION_20261130.md), precision failures and [measured simulator costs](NASA_RESNET18_CSIM_COST_20261130.md).
 
 ## Interpretation rules
