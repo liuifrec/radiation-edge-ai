@@ -1,0 +1,21 @@
+{
+  "id": "stardist-fixed-repeat-clean12-aligned-grid-v5",
+  "model_id": 32807,
+  "version": "0001",
+  "image": "sha256:2207d99c9f78deef90647a3da3047ec3f7942ec689385a586fee476f77e89041",
+  "ancestor_optimized_sha256": "206a7e4ca94a1ed71fd7c47820e82b1475326ed93c0eef913deba000f8556ec4",
+  "ancestor_bie_sha256": "2e4ff49dfcd3737c348e2373a953b2388a462b8e8a8f5f78dc137b66b34364f5",
+  "inputs_sha256": "da918fab71b6c9a5668db46c60aa2623a06fd776a5fe77a69682d122855672af",
+  "split_audit_sha256": "71374c53d46c2732ef0a719c782c0a32a803661e03fd2fa64cd2272cb37c429c",
+  "ancestor_radix_sha256": "5c51270ec98b60718c30e7aa66c9e728922f81cb6f2ed65d9dd26de4b06793d4",
+  "training_ranges_sha256": "abe79c4d3b66086a1c046e9d18edd1f67ba61219c281880cbe8a32a912d60b81",
+  "engineering_policy_sha256": "641fd146e61c7c402712fbcbfabef001b021bbd3a0e5918efc6d1e80910da9f0",
+  "basis": "Both synthetic constraints collapsed to a common grid. V4 recalibrated and exceeded the first-ReLU range. A new shared grid with channel gains passed all 12 training-only ideal activation comparisons. This is neither end-to-end quantization nor biological validation.",
+  "target": "functional_1/conv2d_1/Relu",
+  "transform": "From the frozen 12 training peaks m at the projected input, set common step s to 2^ceil(log2(max(m)/127)). For each nonzero channel use gain 2^floor(log2(127*s/m)), otherwise 1. Scale first filters and bias by gain, divide consumer slices by gain, and require exact reversibility and graph reconstruction. Require s=2^-7 and the exact previously evaluated gains. One named shared codebook of radix 7 and scale 1 across all 32 outputs at the first ReLU.",
+  "host_gate": "Require a distinct ONNX digest, reversible exact float32 scaling, checked graph, finite NCHW and byte identity for both complete FP32 heads on all 12 clean unprojected and 12 nearest-projected inputs against the fixed-repeat optimized parent. Verify the unchanged released decoder yields exactly identical labels on all 12 unprojected fields. Training data only. No new calibration from readout fields.",
+  "placement": "Only after the training FP32 gate, evaluate the altered parameters on the existing optimized topology. One offline KL720 IP screen with 2 CPUs, 3 GiB, 240 seconds. Require fresh supported evidence and no neural CPU placements. Preserve original native and vendor FP32 requirements from STARDIST_ENGINEERING_V1 before PTQ.",
+  "descriptor_gate": "At most one network-isolated low-level INT8 clean12 PTQ, two CPUs, 3 GiB, 1200 seconds. Request only the named shared codebook. Require all 32 pairs exactly, matching training maxima inside the emitted range, ordered external I/O and all feature shapes unchanged, full neural placement, nominal INT8. As for v4, require no arithmetic changes outside both stem convolutions and their direct consumers, no bitwidth or connectivity changes anywhere. Stop on any miss.",
+  "downstream": "No BIE inference before descriptor acceptance. Compare 12 clean training fields against unprojected FP32 ancestor using each original v1 field and pooled quantized limit. Only after success, require original 16-field native/BIE gates unchanged. No deployment from this screen. NEF, signed words and physical gates remain mandatory. No fallback calibration or tuning on readout.",
+  "sensitivity_sha256": "70bce4804663672548e652bd8b5492c197a35508374a1febab6986f191d2df12"
+}

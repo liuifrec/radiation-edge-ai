@@ -11,8 +11,8 @@ from stardist_bie import read, sha, write
 from stardist_stem_equalize import require
 
 
-def placement(folder, identity, graph_sha256, training_sha256):
-    plan = v4.protocol()
+def placement(folder, identity, graph_sha256, training_sha256, plan=None):
+    plan = v4.protocol() if plan is None else plan
     path = folder / "screen.json"
     require(sha(path) == identity, "Changed placement receipt")
     record = read(path)
@@ -26,7 +26,7 @@ def placement(folder, identity, graph_sha256, training_sha256):
         and record["passed"] is True
         and record["physical_execution"] is False
         and record["artifacts"]["vendor.json"] == sha(folder / "vendor.json"),
-        "Placement does not bind this v4 training graph",
+        "Placement does not bind this training graph",
     )
     vendor = read(folder / "vendor.json")
     require(
@@ -105,7 +105,10 @@ def compare_field(native, ancestor, row, current_dir, parent_dir, inputs, gates)
 
 def run(args):
     digest, inputs = admit(args)
-    plan = v4.protocol()
+    return compare_panel(args, digest, inputs, v4.protocol(), v4.POLICY)
+
+
+def compare_panel(args, digest, inputs, plan, protocol_sha):
     policy = bie.policy()
     reference = args.campaign / "stardist_repeat_optimized_parity_01"
     require(sha(reference / "parity.json") == bie.PARITY, "Wrong fixed-repeat FP32 receipt")
@@ -125,7 +128,7 @@ def run(args):
         "candidate": plan["id"],
         "model_id": plan["model_id"],
         "version": plan["version"],
-        "protocol_sha256": v4.POLICY,
+        "protocol_sha256": protocol_sha,
         "policy_sha256": plan["engineering_policy_sha256"],
         "graph_sha256": digest,
         "training_sha256": args.training_sha256,

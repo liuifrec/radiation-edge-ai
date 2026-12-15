@@ -23,3 +23,4 @@
 # Vendor admission checks compare the mounted programs byte for byte.
 /scripts/analysis/stardist_stem_equalize.py text eol=lf
 /scripts/analysis/stardist_equalize_ptq.py text eol=lf
+/scripts/analysis/stardist_aligned*.py text eol=lf

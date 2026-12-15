@@ -155,14 +155,18 @@ def exact(before, after):
 
 
 def prepare(campaign, release, out):
+    plan = protocol()
+    prove_training(release, out, plan, POLICY, Path(__file__), training(campaign, plan))
+
+
+def prove_training(release, out, plan, policy_sha, driver, details):
     import onnx
     import onnxruntime as ort
     from check_stardist_kl720 import HEADS, decode, load_model, runtime
     from stardist_bie import load_tensor, write
     from stardist_training_precision import nearest
 
-    plan = protocol()
-    parent, inputs, rows, peaks, shift, descriptor = training(campaign, plan)
+    parent, inputs, rows, peaks, shift, descriptor = details
     out.mkdir(parents=True, exist_ok=False)
     write(out / "protocol.json", plan)
     graph = out / "optimized.onnx"
@@ -171,9 +175,9 @@ def prepare(campaign, release, out):
     onnx.save(model, str(graph))
     require(sha(graph) != sha(parent), "No new candidate")
     receipt = {
-        "protocol_sha256": POLICY,
+        "protocol_sha256": policy_sha,
         "candidate": plan["id"],
-        "script_sha256": sha(Path(__file__)),
+        "script_sha256": sha(driver),
         "parent_sha256": sha(parent),
         "graph_sha256": sha(graph),
         "onnxruntime": ort.__version__,
@@ -221,7 +225,6 @@ def admission(source, receipt_sha256):
     receipt = source / "parity.json"
     require(sha(receipt) == receipt_sha256, "Training receipt changed")
     result = json.loads(receipt.read_bytes())
-    fields = result["fields"]
     # The original clean12 run preceded an administrative wording correction.
     # Its protocol and preparation code remain an inseparable historical pair.
     accepted = {
@@ -231,6 +234,11 @@ def admission(source, receipt_sha256):
             "e0debae0415f770e1396b523d95b47d2149bd1da791e6477ee6829c66baaed07",
         ),
     }
+    return verified_training(result, source, plan, accepted)
+
+
+def verified_training(result, source, plan, accepted):
+    fields = result["fields"]
     require(
         (result["protocol_sha256"], result["script_sha256"]) in accepted
         and result["candidate"] == plan["id"]
@@ -256,10 +264,21 @@ def admission(source, receipt_sha256):
 
 
 def place(source, output, expected):
+    screen_graph(
+        source,
+        output,
+        expected,
+        protocol(),
+        PROTOCOL,
+        POLICY,
+        Path(__file__),
+        admission(source, expected),
+    )
+
+
+def screen_graph(source, output, expected, plan, protocol_path, policy_sha, driver, receipt):
     from stardist_bie import write
 
-    plan = protocol()
-    receipt = admission(source, expected)
     output.mkdir(parents=True, exist_ok=False)
     (output / "work").mkdir()
     cmd = [
@@ -285,7 +304,7 @@ def place(source, output, expected):
         "-v",
         f"{ROOT / 'scripts/analysis'}:/repo/scripts/analysis:ro",
         "-v",
-        f"{PROTOCOL}:/repo/docs/{PROTOCOL.name}:ro",
+        f"{protocol_path}:/repo/docs/{protocol_path.name}:ro",
         "-v",
         f"{source.resolve()}:/source:ro",
         "-v",
@@ -301,7 +320,7 @@ def place(source, output, expected):
         "/workspace/miniconda/bin/python",
         "-B",
         "-u",
-        "/repo/scripts/analysis/stardist_stem_equalize.py",
+        f"/repo/scripts/analysis/{driver.name}",
         "worker",
         expected,
     ]
@@ -326,7 +345,7 @@ def place(source, output, expected):
             "candidate": plan["id"],
             "onnx_sha256": receipt["graph_sha256"],
             "export_receipt_sha256": expected,
-            "protocol_sha256": POLICY,
+            "protocol_sha256": policy_sha,
             "training_protocol_sha256": receipt["protocol_sha256"],
             "artifacts": {p.name: sha(p) for p in output.iterdir() if p.is_file()},
             "returncode": status,

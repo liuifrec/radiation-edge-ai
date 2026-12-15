@@ -101,8 +101,6 @@ def projected(graph, target, inputs, rows, descriptor):
 
 def generation(root, inputs, rows, plan):
     out = root / "stem-v4-bie"
-    launch = read(out / "work/launch.json")
-    worker = read(out / "worker.json")
     args = SimpleNamespace(
         source=root / "stem-v4",
         placement=root / "stem-v4-place",
@@ -112,8 +110,18 @@ def generation(root, inputs, rows, plan):
         output=out,
     )
     require(
-        ptq.admit(args.source, args.placement, args.parity, inputs, ptq.PARITY) == rows
-        and launch["command"] == ptq.command(args, rows)
+        ptq.admit(args.source, args.placement, args.parity, inputs, ptq.PARITY) == rows,
+        "Changed calibration membership",
+    )
+    return verified_artifacts(args, rows, plan, ptq, v4.POLICY, {})
+
+
+def verified_artifacts(args, rows, plan, driver, protocol_sha, extra):
+    out = args.output
+    launch = read(out / "work/launch.json")
+    worker = read(out / "worker.json")
+    require(
+        launch["command"] == driver.command(args, rows)
         and launch["physical_execution"] is False
         and launch["returncode"] == 0
         and launch["worker_sha256"] == sha(out / "worker.json"),
@@ -122,30 +130,31 @@ def generation(root, inputs, rows, plan):
     report = out / "kneron_flow/model_fx_report.json"
     actual = read(report)["kdp720/bie"]
     files = {
-        "bie": out / ptq.BIE,
+        "bie": out / driver.BIE,
         "precision_report": report,
         "radix": out / "metadata/radix.json",
         "shape": out / "metadata/SnrShapeInfo.json",
-        "script": Path(ptq.__file__),
+        "script": Path(driver.__file__),
     }
     expected = {
         "candidate": plan["id"],
         "model_id": plan["model_id"],
         "model_version": plan["version"],
-        "protocol_sha256": v4.POLICY,
+        "protocol_sha256": protocol_sha,
         "policy_sha256": plan["engineering_policy_sha256"],
         "image": plan["image"],
-        "training_sha256": ptq.TRAINING,
-        "placement_sha256": ptq.PLACEMENT,
-        "parity_sha256": ptq.PARITY,
+        "training_sha256": driver.TRAINING,
+        "placement_sha256": driver.PLACEMENT,
+        "parity_sha256": driver.PARITY,
         "inputs_sha256": plan["inputs_sha256"],
         "split_audit_sha256": plan["split_audit_sha256"],
-        "graph_sha256": ptq.GRAPH,
+        "graph_sha256": driver.GRAPH,
         "calibration": rows,
         "physical_execution": False,
         "inference": False,
         "status": "bie_generated",
     }
+    expected.update(extra)
     expected.update({k + "_sha256": sha(f) for k, f in files.items()})
     require(
         worker == expected
@@ -157,18 +166,25 @@ def generation(root, inputs, rows, plan):
 
 
 def audit(campaign, root):
+    plan = v4.protocol()
+    details = v4.training(campaign, plan)
+    _, inputs, rows, *_ = details
+    files, provenance = generation(root, inputs, rows, plan)
+    return assess(campaign, root / "stem-v4/optimized.onnx", plan, details, files, provenance)
+
+
+def assess(campaign, graph, plan, details, files, provenance):
     from check_stardist_range_pilot import io_info
 
-    plan = v4.protocol()
-    _, inputs, rows, peaks, shift, descriptor = v4.training(campaign, plan)
-    files, provenance = generation(root, inputs, rows, plan)
+    _, inputs, rows, peaks, shift, descriptor = details
+    generation_dir = files["bie"].parent
     base = campaign / "stardist_clean12_internal_metadata_01"
     require(all(sha(base / k) == val for k, val in META.items()), "Prior native metadata changed")
     parent = campaign / "stardist_clean12_int8_01/stardist_fixed_repeat.bie"
     target = plan["target"]
     emitted = read(files["radix"])
     changes = compare_nodes(read(base / "radix.json"), emitted, target)
-    observations = projected(root / "stem-v4/optimized.onnx", target, inputs, rows, descriptor)
+    observations = projected(graph, target, inputs, rows, descriptor)
     span = training_range(emitted[target], np.ldexp(peaks, -shift), observations)
     report = read(files["precision_report"])
     widths = {
@@ -196,8 +212,8 @@ def audit(campaign, root):
         "training_range": span,
         "provenance": provenance,
         "checker_sha256": sha(Path(__file__)),
-        "worker_sha256": sha(root / "stem-v4-bie/worker.json"),
-        "launch_sha256": sha(root / "stem-v4-bie/work/launch.json"),
+        "worker_sha256": sha(generation_dir / "worker.json"),
+        "launch_sha256": sha(generation_dir / "work/launch.json"),
         "physical_execution": False,
         "bie_inference": False,
     }
