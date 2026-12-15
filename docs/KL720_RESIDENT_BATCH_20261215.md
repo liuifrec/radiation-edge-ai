@@ -50,3 +50,44 @@ $root = 'D:\radiation-edge-ai-data'
 $env:PYTHONPATH = (Resolve-Path src).Path
 & "$root\envs\research-workspace\Scripts\python.exe" -B "$root\scratch\kl720_resident_20261215\summarize.py"
 ```
+
+## DNAi host follow-up
+
+The earlier nine-window observation included an unusually slow output save and long postprocessing. The follow-up changed host reconstruction only. It left the model, registered USB packets, window order, precision and decoder rules intact. The local implementation is `7f48de92c091cdfea1b766fe27983a0632ce9f10`.
+
+### What changed
+
+- The registered DNAi path compares three finite FP32 probability planes directly. Strict comparisons preserve the first-index result of a tie. The stitching weights, accumulation order, morphology, fiber refinement and exports are unchanged.
+- On the supported Windows runtime, the KL720 host process can reuse Numba's compiled DNAi postprocessing functions. The cache stores compiled code under the user's local profile. The compiled-code cache contains no sample results. The key covers the processing sources, library versions, Python runtime and compiler settings. The adapter checks the kernel sources and falls back to ordinary execution if the runtime is unsupported, caching was already configured, or setup fails.
+- The receipt records `dnai_export_ms` and `dnai_compilation_cache`. The first field includes the one-time setup cost. Cache hits and misses count compiler lookups during this job. They do not count fibers or KL720 requests.
+
+### Controlled replay
+
+The original profile showed imports and Numba compilation in the first process. A second export in that process took 0.84 s, compared with 26.11 s under the profiler on first use. Profiling changes the timings. The controlled comparison used separate unprofiled processes, each preparing the same field before timing export. Host elapsed time begins at the call to export and includes reopening the authenticated replies, validating the original files, decoder work, writing new evidence and output hashes. Disk staging, USB, graph execution, the external comparison and interpreter startup lie outside this interval.
+
+| Training field `train_V0_1135`, 9 windows | Elapsed s | Process CPU s |
+| --- | ---: | ---: |
+| Initial population of a fresh isolated cache, one run | 15.76 | 7.61 |
+| Original at `4b03b76`, median of 4 runs | 5.72 | 9.16 |
+| Updated with populated cache, median of 4 runs | 2.61 | 3.98 |
+
+The initial run populated the cache and remains separate from the four prespecified pairs. Each pair used a fresh process per arm. The order was AB, BA, BA, AB with A the original. Paired elapsed savings were 3.12, 3.11, 3.40 and 3.11 seconds. The between-median reductions were 54.4% in elapsed time and 56.5% in CPU time. All four updated runs had five compiler hits and zero misses. The comparison includes both code reuse and the three-class operation. It cannot assign the savings to only one change. It measures technical repetition on the same workstation.
+
+Both empty-cache and populated-cache panel checks matched the archived index for 21 fields, 189 windows and 183 valid fibers. Each checked 22,020,096 pre-morphology labels directly against PyTorch, plus class masks, full stitched probabilities, overlays, fiber CSVs and window records. The checks use the 20 archived physical cases plus one training field, and add no independent biological evidence.
+
+### Separate physical acceptance after the host change
+
+Two jobs ran the same registered training field through the checkout's desktop workflow with DNAi v3. Both used the previously qualified NEF and the same nine windows. Each job loaded the model once and matched 9/9 replies. The input and output hashes, full probability map, class mask, overlay, fiber table and 11 valid fibers agreed with the reference. The window receipts include job-specific timings.
+
+| Observation | First use | Reuse in a new process |
+| --- | ---: | ---: |
+| Compiled-function cache hits / misses | 0 / 10 | 5 / 0 |
+| Reconstruction and export, s | 5.722 | 2.541 |
+| Model load, s | 1.406 | 1.432 |
+| USB exchange, s | 1.009 | 1.009 |
+| Resident loop, s | 1.398 | 1.363 |
+| Launch through process exit, s | 13.410 | 10.253 |
+
+The physical pair verifies the two cache states. It is a single ordered observation on a repeated input. The lower whole-job time cannot establish a typical speedup. Host compilation reuse is independent of model residency. The second job still performed its own model upload.
+
+The new local evidence is under `scratch/kl720_host_followup_20261215` in the data root. See `current-first/timing.txt`, `current-repeat/timing.txt`, `timing_plan.json`, `timing_result.json`, `final-panel/panel-cold.json`, `final-panel/panel-warm.json`, `live-plan.json`, `dnai-first-audit.json` and `dnai-reuse-audit.json`. The replay control extracted only the Python sources from `4b03b766a367447a00ca825ab860f825652f11be`. The follow-up totals are two uploads and 18 replies, separate from the original 18 jobs above.

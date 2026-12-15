@@ -178,7 +178,7 @@ V5 achieved full neural placement, a distinct INT8 BIE, unchanged external I/O, 
 
 The BIE predicted 211 nuclei against 219 FP32, with 208 matches at IoU ≥ 0.5. Pooled count error was 3.65% (maximum 2%) and F1 was 0.96744 (minimum 0.98). Rechecking every saved head and recomputing all scores reproduced the decision. The training receipt SHA-256 is `45252cb8cbb2ad8752de716196a3da140e4d6b06c583ffccbf551e18404cfe9c`.
 
-An exploratory replay substituted each FP32 head in turn before the unchanged host decoder. BIE probabilities with FP32 rays gave 214 nuclei and 213 matches. FP32 probabilities with BIE rays gave 212 nuclei and 210 matches. Both count errors still exceeded 2%. The replay cannot assign the source of the errors to a single layer. A next experiment would compare captured v5 features with the aligned FP32 graph on the same four historical training witnesses, first at the stem and then at the last shared feature before the two heads. Check whether injecting each captured feature into the corresponding FP32 suffix reproduces the count and area losses before selecting any further precision change.
+An exploratory replay substituted each FP32 head in turn before the unchanged host decoder. BIE probabilities with FP32 rays gave 214 nuclei and 213 matches. FP32 probabilities with BIE rays gave 212 nuclei and 210 matches. Both count errors still exceeded 2%. The replay cannot assign the source of the errors to a single layer. The [two-layer replay](#v5-feature-localization-on-four-training-fields) below tests whether these losses are already present before the two output heads.
 
 ### Local evidence and offline replay
 
@@ -205,3 +205,35 @@ $tag = [guid]::NewGuid().ToString('N')
 ```
 
 The training-only intervention is in `shared-step.json`. The respective `stem-v4` and `stem-v5` folders contain graph and training receipts. Sibling folders ending in `-place`, `-fp32` and `-bie` hold placement, native panel comparisons and generated models. The full training simulator result is `stem-v5-training/training.json`. These diagnostics evaluate conversion fidelity and support no new biological claim.
+
+### V5 feature localization on four training fields
+
+The [capture driver](../scripts/analysis/stardist_aligned_features.py) reused historical training indices 1, 4, 7 and 10, one from each source group. It exposed only those input arrays to the pinned, offline simulator and checked both terminal outputs for each field against the stored BIE training run. The two signed feature buffers in each case were checked against the vendor's own floating-point decode. The toolchain took 365.39 seconds for these four instrumented cases. This is a diagnostic simulator duration.
+
+The [replay](../scripts/analysis/score_stardist_aligned_features.py) fed each captured feature separately to the remaining FP32 layers and the unchanged host decoder. The unmodified cuts had to reproduce both public FP32 heads bit for bit. The input to the FP32 control used the same nearest representable projection as the simulator. A second control rounded the clean FP32 activation to the nearest signed code with ties to even, clipping to that layer's own emitted range. This tests the local grid in isolation. All field limits below use the original unprojected FP32 ancestor as the reference.
+
+| Training index | FP32 nuclei | First ReLU, layer 42 | Last shared ReLU, layer 87 | Full BIE | Area change at 87 / full BIE | Max probability error at 87 / full BIE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 12 | 12 | 11 | 11 | 12.58% / 13.15% | 0.4560 / 0.4507 |
+| 4 | 14 | 14 | 15 | 15 | 4.02% / 3.70% | 0.1380 / 0.1580 |
+| 7 | 24 | 24 | 23 | 23 | 5.48% / 5.79% | 0.3349 / 0.3310 |
+| 10 | 12 | 12 | 12 | 12 | 2.60% / 2.38% | 0.1863 / 0.1864 |
+
+Each substitution at layer 42 met all seven per-field limits and preserved counts. It matched 61/62 reference instances at IoU ≥ 0.5. On field 4 a count match still left one unmatched reference nucleus. Substitution at layer 87 reproduced the BIE's count and match totals on each field, including 59 matched instances in 61 predictions against 62 reference nuclei. Both exceeded the maximum probability and relative mean area limits on fields 1 and 7. The ideal rounding controls at both layers met all seven field limits on all four fields. Ideal rounding at layer 87 preserved all 62 reference instances.
+
+At layer 42, 1,066 of 13,107,200 activations were more than one local quantization step from projected FP32. At layer 87 the corresponding count was 2,143,592, of which only 1,976 discrepancies were unavoidable given that layer's signed range. The channel count and spatial dimensions differ between taps even though the total number of values agrees. A local step has different units at each layer.
+
+The selected failures are present by the last shared activation. Rounding that clean activation alone did not reproduce them. These cuts include accumulated upstream errors and do not isolate a particular operator. A next precision experiment should first capture the shared decoder path and its matching skip inputs on the same four witnesses, using complete graph boundaries. Require exact untouched-suffix controls before attributing the error to an interval. No new readout, compilation or deployment follows from this diagnosis. V5 retains its original 12-field rejection.
+
+#### Offline replay on the original workstation
+
+With the paths from the previous section, run the following command from this checkout. The score command first authenticates the capture and both terminal heads. No USB or Docker session is required.
+
+```powershell
+$follow = "$data\scratch\kl720_host_followup_20261215"
+$capture = "$follow\stem-v5-features"
+$launch = '0355dbbba6faaef96c4b4b64eb153a3cc145aa6add52766728822c5b280ea34c'
+& $py -B scripts/analysis/score_stardist_aligned_features.py $campaign $release $probeRoot $capture "$follow\replay-$([guid]::NewGuid().ToString('N')).json" --launch-sha256 $launch
+```
+
+The complete report `stem-v5-features-control.json` has SHA-256 `d24dc458c0f7ef626b4860235dd213978e2eb3266eeee98cbd701fbaea612cca`. Its original captured-feature measurements agree with the earlier score before the rounding-only control was added.

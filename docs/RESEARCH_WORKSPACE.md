@@ -47,6 +47,12 @@ Choose **Research inputs** and **KL720 USB**. Put inputs for one pipeline in the
 
 When the worker reports a complete batch, the viewer shows the time from model load completion through the final evidence write and the share spent in USB exchange. This fraction includes transfers. It does not measure chip occupancy. For a serial control use `--serial-inputs` on the research USB batch command. [Measurements, scope and offline verification](KL720_RESIDENT_BATCH_20261215.md)
 
+#### DNAi on Windows
+
+For a supported DNAi v3 job, read **DNAi reconstruction and export** in the result timing line. The first run may compile fiber-processing functions. A later job can reuse those functions on the same PC. The displayed reuse count concerns host code. Each physical batch still loads the KL720 model once.
+
+The code cache lives in `%LOCALAPPDATA%\RadiationEdgeAI\Numba` under the local Windows profile. A change to the processing sources, registered versions or relevant compiler settings selects a different cache or disables reuse. For a fresh uncached job set `$env:RADEDGE_DNAI_JIT_CACHE = '0'` in the PowerShell session before launching the checkout. Use a new results folder. Closing that session leaves other sessions unchanged. [Validation and timing scope](KL720_RESIDENT_BATCH_20261215.md#dnai-host-follow-up)
+
 ## Capability matrix
 
 | Pipeline | Frozen reference and physical scope | New research inputs | Measurements and scientific scope |
