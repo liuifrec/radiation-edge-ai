@@ -19,3 +19,8 @@
 /docs/evidence/efficiency_20261202_results.md text eol=lf
 /scripts/analysis/efficiency_mission.py text eol=lf
 /docs/reviewer_revision/*.csv text eol=lf
+
+# Vendor admission checks compare the mounted programs byte for byte.
+/scripts/analysis/stardist_stem_equalize.py text eol=lf
+/scripts/analysis/stardist_equalize_ptq.py text eol=lf
+/scripts/analysis/stardist_aligned*.py text eol=lf

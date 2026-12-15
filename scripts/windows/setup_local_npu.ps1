@@ -4,6 +4,8 @@ Stage an identified local application, check its GUI runtime, and create a perma
 .DESCRIPTION
 Run from a reviewed checkout. The default revision is its committed HEAD. Scientific model
 files, PLUS, firmware and scientific Python environments are discovered separately.
+-Candidate stages a separate, revision-specific development launcher. It never creates
+a shortcut or installs packages into the shared environment.
 #>
 [CmdletBinding()]
 param(
@@ -13,6 +15,7 @@ param(
     [string]$Python,
     [string]$Wheelhouse,
     [Alias('Repair')][switch]$RepairHostRuntime,
+    [switch]$Candidate,
     [switch]$NoShortcut,
     [string]$ShortcutDirectory,
     [switch]$Launch
@@ -20,12 +23,20 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $DataRoot = [IO.Path]::GetFullPath($DataRoot)
-if (-not $ReleaseRoot) { $ReleaseRoot = Join-Path $DataRoot 'research-software' }
-$ReleaseRoot = [IO.Path]::GetFullPath($ReleaseRoot)
 if (-not $Commit) {
     $Commit = & git -C $repo -c "safe.directory=$($repo.Replace('\','/'))" rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0 -or $Commit -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify the committed checkout revision.' }
 }
+if ($Candidate) {
+    if ($ReleaseRoot -or $RepairHostRuntime -or $Python -or $Wheelhouse -or $ShortcutDirectory) {
+        throw 'Candidate staging requires the existing environment and a dedicated release root.'
+    }
+    $NoShortcut = $true
+    $ReleaseRoot = Join-Path $DataRoot ('candidates\kl720-' + $Commit.Substring(0,12))
+} elseif (-not $ReleaseRoot) {
+    $ReleaseRoot = Join-Path $DataRoot 'research-software'
+}
+$ReleaseRoot = [IO.Path]::GetFullPath($ReleaseRoot)
 Write-Output "Setting up committed revision $Commit"
 
 $stableScript = Join-Path $ReleaseRoot 'Start Radiation Edge AI.ps1'
@@ -54,6 +65,7 @@ $installer = @{
     SourceRoot = $source
     ReuseExisting = $true
     Repair = [bool]$RepairHostRuntime
+    RequireExisting = [bool]$Candidate
 }
 if ($Python) { $installer.Python = $Python }
 if ($Wheelhouse) { $installer.Wheelhouse = $Wheelhouse }
@@ -74,14 +86,25 @@ if ($Discover) {
     }
     $options.Discover = $true
 }
-& '__LAUNCHER__' @options
+$savedRevision = $env:RADEDGE_CANDIDATE_COMMIT
+try {
+    $env:RADEDGE_CANDIDATE_COMMIT = '__CANDIDATE__'
+    & '__LAUNCHER__' @options
+} finally {
+    $env:RADEDGE_CANDIDATE_COMMIT = $savedRevision
+}
 '@
+$candidateRevision = if ($Candidate) { $Commit } else { '' }
+$scriptBody = $scriptBody.Replace('__CANDIDATE__', $candidateRevision)
 $scriptBody = $scriptBody.Replace('__LAUNCHER__', $sourceLauncher.Replace("'", "''"))
 $scriptBody = $scriptBody.Replace('__PYTHON__', $hostPython.Replace("'", "''"))
 $scriptBody = $scriptBody.Replace('__DATA__', $DataRoot.Replace("'", "''"))
 $commandBody = @'
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Start Radiation Edge AI.ps1"
+setlocal
+set "DISCOVER="
+if /i "%~1"=="-Discover" set "DISCOVER=-Discover"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Start Radiation Edge AI.ps1" %DISCOVER%
 if errorlevel 1 (
   echo The workspace could not start. Keep the message above for troubleshooting.
   pause
@@ -100,6 +123,7 @@ try {
     $receipt = [ordered]@{
         schema = 'local_npu_setup_v1'
         commit = $Commit
+        development_candidate = [bool]$Candidate
         data_root = $DataRoot
         source = $source
         gui_python = $hostPython
@@ -152,7 +176,8 @@ if (-not $NoShortcut) {
         Write-Warning 'The desktop location is unavailable. Use the permanent launcher below.'
     }
 }
-Write-Output "Permanent launcher: $stableCommand"
+if ($Candidate) { Write-Output "Development candidate launcher: $stableCommand" }
+else { Write-Output "Permanent launcher: $stableCommand" }
 Write-Output "Installed source: $Commit"
 Write-Output 'Open the workspace to check model files, scientific runtimes and the KL720 connection.'
 if ($Launch) { & $stableScript }

@@ -9,7 +9,7 @@ Open **Research inputs**, select a model and choose a backend. **Select channels
 | Spotiflow general | One grayscale TIFF/NPY crop, 113–128 pixels per axis, or a collection CSV | Released PyTorch or registered ONNX | Resident two-head full-INT16 transport NEF |
 | DNAi v3 | One or more 1024 × 1024 RGB fields declared at 0.26 µm/pixel | Registered FP512 graph and upstream reconstruction | Resident v3 INT8 NEF, nine overlapping 512 × 512 windows per field |
 
-The application asks for confirmation before uploading the selected NEF and running the batch. Frozen replay and archived result review remain independently selectable. ResNet CPU results report its FP32 counterpart. Per-nucleus values from either burden model measure latent burden. Aggregate by sample for biological interpretation. DNAi exports tract classes, valid fiber counts and calibrated morphology. Spotiflow exports detected points, crop counts and target counts when a labelled nucleus mask is supplied.
+The application asks for confirmation before each physical batch. A new session uploads the selected NEF. Compatible later batches reuse the verified model. Frozen replay and archived result review remain independently selectable. ResNet CPU results report its FP32 counterpart. Per-nucleus values from either burden model measure latent burden. Aggregate by sample for biological interpretation. DNAi exports tract classes, valid fiber counts and calibrated morphology. Spotiflow exports detected points, crop counts and target counts when a labelled nucleus mask is supplied.
 
 The December 1 qualification and timing trials used the same eight paired NASA training crops for R1 and ResNet18. Each matched its deployed reference. The December 2 work below followed up the first integrated Spotiflow attempt and added ordinary RGB fields for DNAi v3. [Matched NASA timing trials and endpoints](RESEARCH_ACQUISITION_RESULTS_20261201.md)
 
@@ -66,7 +66,7 @@ For a physical batch, select a **fresh output directory** and explicitly add `--
 
 ### Run a registered example through the application
 
-Open the **Radiation Edge AI** shortcut. Choose a pipeline, **Research inputs**, and **KL720 USB**. Under **Research input**, select the named example below. The workspace verifies the registered manifest and image hashes under the active data root and prepares a one-acquisition CSV in `research_manifests/registered`. Choose **Preview input** to inspect it, then **Run assay**. Choose **Custom input** to import your own compatible images, folder or manifest.
+Open the **Radiation Edge AI** shortcut. Choose a pipeline, **Research inputs**, and **KL720 USB**. Choose **Use KL720 example** for the selected pipeline or pick the named example below under **Research input**. The workspace verifies the registered manifest and image hashes under the active data root and prepares a one-acquisition CSV in `research_manifests/registered`. Choose **Preview input** to inspect it. **Check KL720 inputs** performs an optional offline check. Choose **Run on KL720** to execute the batch. Choose **Custom input** to import your own compatible images, folder or manifest.
 
 | Pipeline selection | Named example | Result to inspect in Measurements |
 | --- | --- | --- |

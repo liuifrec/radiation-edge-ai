@@ -30,11 +30,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import torch
-from monai.data.utils import compute_importance_map
-
-from dnafiber.inference import probas_to_segmentation
-from dnafiber.postprocess import refine_segmentation
 
 DNAI_COMMIT = "fcf20c7d6eb385675ff7d07da4fdf471589ce0cf"
 PIXEL_SIZE_UM = 0.26
@@ -170,6 +165,9 @@ def stitch_probabilities(
     image_height: int = 1024,
     image_width: int = 1024,
 ) -> np.ndarray:
+    import torch
+    from monai.data.utils import compute_importance_map
+
     importance = compute_importance_map(
         (TILE, TILE),
         mode="gaussian",
@@ -177,6 +175,17 @@ def stitch_probabilities(
         device="cpu",
         dtype=torch.float32,
     ).cpu().numpy().astype(np.float32, copy=False)
+    return stitch_with_importance(records, output_dir, importance, image_height, image_width)
+
+
+def stitch_with_importance(
+    records: list[dict],
+    output_dir: Path,
+    importance: np.ndarray,
+    image_height: int = 1024,
+    image_width: int = 1024,
+) -> np.ndarray:
+    """Blend windows using the same order and precision for both map providers."""
     if importance.ndim != 2:
         importance = np.squeeze(importance)
     if importance.shape != (TILE, TILE):
@@ -221,6 +230,10 @@ def prefixed(prefix: str, values: dict) -> dict:
 
 
 def main() -> int:
+    import torch
+    from dnafiber.inference import probas_to_segmentation
+    from dnafiber.postprocess import refine_segmentation
+
     parser = argparse.ArgumentParser()
     default_data_root = Path(
         os.environ.get("RADEDGE_DATA_ROOT", r"D:\radiation-edge-ai-data\data")

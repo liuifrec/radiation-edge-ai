@@ -3,6 +3,8 @@ import argparse
 import hashlib
 import json
 import math
+import os
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from time import perf_counter
 
@@ -39,10 +41,44 @@ def tensor(path, expected, model):
     return x
 
 
+@contextmanager
+def device_lock(root, kn):
+    """Exclude another workspace USB owner for this device until disconnect."""
+    name = f"RadiationEdgeAI-KL720-{kn:x}"
+    if os.name == "nt":
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = kernel.CreateMutexW
+        create.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p)
+        create.restype = ctypes.c_void_p
+        kernel.CloseHandle.argtypes = (ctypes.c_void_p,)
+        # Keep the named object alive with a non-inherited process handle.
+        ctypes.set_last_error(0)
+        handle = create(None, False, "Global\\" + name)
+        error = ctypes.get_last_error()
+        if not handle:
+            raise ctypes.WinError(error)
+        try:
+            checked(error != 183, "KL720 already owned by another workspace worker")
+            yield
+        finally:
+            kernel.CloseHandle(handle)
+    else:
+        import fcntl
+        with (root / (name + ".lock")).open("a+b") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise ValueError("KL720 already owned by another workspace worker") from exc
+            yield
+
+
 def checked_plan(root, path, expected, request):
     path = path.resolve(strict=True)
-    checked(root in path.parents and sha256_file(path) == expected, "Batch plan path or SHA256 differs")
-    plan = json.loads(path.read_bytes())
+    checked(root in path.parents, "Batch plan path differs")
+    blob = path.read_bytes()
+    checked(hashlib.sha256(blob).hexdigest() == expected, "Batch plan SHA256 differs")
+    plan = json.loads(blob)
     checked(plan["model"] == request and request in MODEL_IDS and plan["schema"] == "research_usb_inputs_v1", "Wrong research batch")
     nef_rel, digest = catalogue()[request]["artifacts"]["nef"]
     nef = (root / nef_rel).read_bytes()
@@ -58,7 +94,12 @@ def checked_plan(root, path, expected, request):
                     (f, w, fields[f]["input"]["item_id"], *FIELD_OFFSETS[w]), "Different DNAi window origins or order")
     for index, item in enumerate(rows):
         checked(item["tensor"] == f"input-{index:05d}.npy", "Unexpected tensor path or sequence")
-        tensor(path.parent/item["tensor"], item["tensor_sha256"], request)
+        staged = path.parent / item["tensor"]
+        checked(staged.resolve(strict=True) == staged, "Tensor escapes staging folder")
+        x = tensor(staged, item["tensor_sha256"], request)
+        if "tensor_bytes_sha256" in item:
+            checked(hashlib.sha256(x.tobytes()).hexdigest() == item["tensor_bytes_sha256"],
+                    "Prepared tensor values differ")
     return plan, nef
 
 
@@ -136,8 +177,11 @@ def decode(kp, response, model_key, outputs):
 
 def load_resident(kp, group, nef, model_key, state, spot_smoke=None):
     tic = perf_counter()
-    (model,) = kp.core.load_model(group, nef).models
-    state.update(model_uploads=1, load_ms=(perf_counter()-tic)*1000, model_id=int(model.id), version=int(model.version))
+    state["model_upload_attempts"] = 1
+    loaded = kp.core.load_model(group, nef)
+    state.update(model_uploads=1, load_ms=(perf_counter()-tic)*1000)
+    (model,) = loaded.models
+    state.update(model_id=int(model.id), version=int(model.version))
     inputs = [n.get_member_variable_dict() for n in model.input_nodes]
     raw = {"outputs": [n.get_member_variable_dict() for n in model.output_nodes]}
     if len(inputs) == 1:
@@ -155,47 +199,150 @@ def load_resident(kp, group, nef, model_key, state, spot_smoke=None):
 
 
 def exchange(kp, group, model_key, model, node, x, index, item, out, state, *, started=None,
-             expected_packed_sha256=None):
+             expected_packed_sha256=None, check_active=None):
     start = perf_counter() if started is None else started
+    pack_start = perf_counter()
     packed = (neural16.input_buffer(x) if model_key == RESNET16 else usb.pack_kl720_input(kp, node, x)[0])
+    pack_ms = (perf_counter()-pack_start)*1000
     if expected_packed_sha256 is not None:
         checked(hashlib.sha256(packed).hexdigest() == expected_packed_sha256, "Packed input differs")
-    request = kp.GenericDataInferenceDescriptor(model_id=model.id, inference_number=index,
+    _exchange_packet(kp, group, model_key, model, packed, index, item, out, state, start, check_active)
+    state["rows"][-1]["pack_ms"] = pack_ms
+
+
+def _exchange_packet(kp, group, model_key, model, packed, index, item, out, state, start, check_active=None):
+    number = state.get("inference_start", 0) + index
+    request = kp.GenericDataInferenceDescriptor(model_id=model.id, inference_number=number,
               input_node_data_list=[kp.GenericInputNodeData(buffer=packed)])
+    if check_active is not None:
+        check_active()
+    state["send_attempts"] = index + 1
     sent = perf_counter()
     kp.inference.generic_data_inference_send(group, request)
     state["physical_execution"] = True
     state["submitted"] = index + 1
     received = kp.inference.generic_data_inference_receive(group)
     done = perf_counter()
-    raw = usb.record_raw_receive(received, out/f"{index:05d}.bin", index)
+    state["replies_received"] = index + 1
+    raw = usb.record_raw_receive(received, out/f"{index:05d}.bin", number)
+    saved_raw = perf_counter()
     header = raw["header"]
     state["last_received"] = {"item_id":item["item_id"], "index":index, "raw":raw}
-    checked(all(int(header[k]) == v for k,v in {"product_id": 0x720, "inference_number": index,
+    checked(all(int(header[k]) == v for k,v in {"product_id": 0x720, "inference_number": number,
             "crop_number": 0, "num_output_node": len(model.output_nodes)}.items()), "Unexpected response header")
     result = decode(kp, received, model_key, model.output_nodes)
+    decoded = perf_counter()
     filename = f"output-{index:05d}.npy"
     np.save(out/filename, result, allow_pickle=False)
-    state["rows"].append({"item_id": item["item_id"], "tensor_sha256": item["tensor_sha256"],
+    output_sha = sha256_file(out/filename)
+    saved_output = perf_counter()
+    state["rows"].append({"inference_number": number, "item_id": item["item_id"], "tensor_sha256": item["tensor_sha256"],
                          "packed_sha256": hashlib.sha256(packed).hexdigest(), "raw": raw,
-                         "output": filename, "output_sha256": sha256_file(out/filename),
+                         "output": filename, "output_sha256": output_sha,
+                         "raw_capture_ms": (saved_raw-done)*1000, "decode_ms": (decoded-saved_raw)*1000,
+                         "save_output_ms": (saved_output-decoded)*1000,
                          "pack_and_stage_ms": (sent-start)*1000,"send_receive_ms": (done-sent)*1000,
                          "worker_host_ms": (perf_counter()-start)*1000})
 
 
-def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
+def report_stage(message):
+    print(json.dumps({"event": "kl720_stage", "message": message}), flush=True)
+
+
+def _pack_three_channels(x, factor):
+    """Registered batch-1 4W4C8B layouts have aligned width and one empty lane."""
+    lanes = np.empty((*x.shape[-2:], 4), dtype=np.int8)
+    codes = np.rint(x[0] * factor)
+    np.clip(codes, -128, 127, out=codes)
+    lanes[:, :, :3] = codes.transpose(1, 2, 0)
+    lanes[:, :, 3] = 0
+    return lanes.tobytes()
+
+
+def _stage_input(item, folder, model_key, factor):
+    # This is the only background task. It never sees the device, SDK or model.
+    start = perf_counter()
+    x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)
+    ready = perf_counter()
+    if model_key == RESNET16:
+        packet = neural16.input_buffer(x)
+    elif model_key in (NASA, DNAI):
+        packet = _pack_three_channels(x, factor)
+    else:
+        packet = None  # Keep the released Spotiflow layout in the foreground.
+    return x, packet, (ready-start)*1000, (perf_counter()-ready)*1000
+
+
+def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None, *, prefetch=True):
     model_key = plan["model"]
     model, node = load_resident(kp, group, nef, model_key, state, spot_smoke)
-    for index, item in enumerate(plan["rows"]):
+    report_stage("KL720 model loaded. Starting USB inference.")
+    run_loaded(kp, group, model, node, plan, folder, out, state, prefetch=prefetch)
+
+
+def _progress(event):
+    print(json.dumps(event), flush=True)
+
+
+def run_loaded(kp, group, model, node, plan, folder, out, state, *,
+               prefetch=True, check_active=None, emit=_progress):
+    overlap = prefetch and len(plan["rows"]) > 1
+    state["input_lookahead"] = int(overlap)
+    loop_start = perf_counter()
+    pool = nullcontext()
+    if overlap:
+        from concurrent.futures import ThreadPoolExecutor
+        pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        with pool as executor:
+            _run_rows(kp, group, model, node, plan, folder, out, state, executor, check_active, emit)
+    finally:
+        # This interval includes evidence writes and outstanding preparation.
+        # USB round trips include transfers and are not silicon occupancy.
+        state["resident_loop_ms"] = (perf_counter()-loop_start)*1000
+
+
+def _run_rows(kp, group, model, node, plan, folder, out, state, executor, check_active, emit):
+    model_key = plan["model"]
+    rows = plan["rows"]
+    factor = None
+    if executor and model_key in (NASA, DNAI):
+        radix, scale = usb.kl720_quantization(node)
+        factor = float(2**radix * scale)
+    pending = None
+    for index, item in enumerate(rows):
+        if check_active is not None:
+            check_active()
         start = perf_counter()
-        x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)
-        exchange(kp, group, model_key, model, node, x, index, item, out, state, started=start)
-        if model_key == DNAI:
-            if item["window_index"] == len(FIELD_OFFSETS) - 1:
-                print(json.dumps({"event":"progress", "item_id":item["field_id"],
-                                  "completed":item["field_index"]+1, "total":len(plan["fields"])}), flush=True)
+        if executor is None:
+            x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)
+            read_ms = (perf_counter()-start)*1000
+            exchange(kp, group, model_key, model, node, x, index, item, out, state,
+                     started=start, check_active=check_active)
         else:
-            print(json.dumps({"event":"progress","item_id":item["item_id"],"completed":index+1,"total":len(plan["rows"])}),flush=True)
+            x, packed, read_ms, pack_ms = (pending.result() if pending else
+                                           _stage_input(item, folder, model_key, factor))
+            stage_ms = read_ms + pack_ms
+            if packed is None:
+                tic = perf_counter()
+                packed = usb.pack_kl720_input(kp, node, x)[0]
+                pack_ms = (perf_counter()-tic)*1000
+            elif index == 0 and model_key in (NASA, DNAI):
+                checked(packed == usb.pack_kl720_input(kp, node, x)[0], "Resident input packing differs")
+            if index+1 < len(rows):
+                pending = executor.submit(_stage_input, rows[index+1], folder, model_key, factor)
+            _exchange_packet(kp, group, model_key, model, packed, index, item, out, state, start, check_active)
+            # Foreground pack_and_stage_ms includes waiting, not overlapped work.
+            state["rows"][-1].update(input_stage_service_ms=stage_ms, pack_ms=pack_ms)
+        state["rows"][-1]["tensor_read_ms"] = read_ms
+        if model_key == DNAI:
+            emit({"event": "kl720_stage", "message": f"KL720 verified {index+1}/{len(rows)} "
+                  f"window replies. Field {item['field_id']}."})
+            if item["window_index"] == len(FIELD_OFFSETS) - 1:
+                emit({"event":"progress", "item_id":item["field_id"],
+                      "completed":item["field_index"]+1, "total":len(plan["fields"])})
+        else:
+            emit({"event":"progress", "item_id":item["item_id"], "completed":index+1, "total":len(rows)})
 
 
 def runtime_identity(kp, root, model):
@@ -233,22 +380,26 @@ def run(args):
              "nef_sha256":plan["nef_sha256"], "runtime":plus_version, "dll_sha256":DLL_SHA,
              "plus_import_ms":plus_import_ms, "plus_identity_ms":plus_identity_ms,
              "scope":"new research inputs","model_uploads":0,"rows":[],"physical_execution":False,"status":"started"}
-    group = None
+    ownership = ExitStack()
     try:
         if not args.execute:
             state.update(status="offline_preflight", inputs_verified=len(plan["rows"]))
             return state
+        ownership.enter_context(device_lock(root, kn))
         connect_start = perf_counter()
         selected = usb.select_kl720(usb.scan_descriptors(kp), args.port)
         state["device"] = selected.get_member_variable_dict()
         check_device(state["device"], expected_kn=kn)
         port = int(selected.usb_port_id)
         group = kp.core.connect_devices(usb_port_ids=[port])
+        ownership.callback(kp.core.disconnect_devices, group)
         kp.core.set_timeout(device_group=group, milliseconds=10000)
         state["system"] = kp.core.get_system_info(group, port).get_member_variable_dict()
         check_device(state["device"], state["system"], firmware, expected_kn=kn)
         state["device_connect_and_identity_ms"] = (perf_counter()-connect_start)*1000
-        resident(kp, group, nef, plan, args.plan.resolve().parent, out, state, smoke)
+        report_stage("KL720 identity checked. Uploading one model for this batch.")
+        resident(kp, group, nef, plan, args.plan.resolve().parent, out, state, smoke,
+                 prefetch=not getattr(args, "serial_inputs", False))
         state.update(status="complete",physical_execution=True)
         return state
     except Exception as exc:
@@ -256,8 +407,7 @@ def run(args):
         raise
     finally:
         try:
-            if group is not None:
-                kp.core.disconnect_devices(group)
+            ownership.close()
         finally:
             (out/"receipt.json").write_text(json.dumps(state,indent=2,allow_nan=False),encoding="utf-8")
 
@@ -269,6 +419,7 @@ def main():
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--plan-sha256",required=True)
     p.add_argument("--port",type=int)
+    p.add_argument("--serial-inputs", action="store_true", help="Disable host lookahead for a control run")
     p.add_argument("--execute",action="store_true",help="Authorize one physical upload and this specified batch")
     run(p.parse_args())
 

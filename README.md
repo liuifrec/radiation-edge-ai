@@ -11,10 +11,22 @@ with separate records for deployment fidelity and assay-specific accuracy.
 Training may use a GPU; the deployed inference workflow is intended to run
 locally without CUDA or cloud inference.
 
+## Try the KL720 on Windows
+
+The four qualified KL720 models are **NASA R1 v2**, **ResNet18 INT16**, **Spotiflow general** and **DNAi v3**. StarDist V5, V6 and V7 remain [rejected candidates](docs/KL720_SUCCESSIVE_RUNS_20261215.md#stardist-qualification).
+
+On a configured workstation, double-click [Start-KL720-Workspace.cmd](Start-KL720-Workspace.cmd) to launch this checkout.
+Select **NASA R1 v2** and **Use KL720 example** to load a registered FITC/DAPI nucleus.
+**Check KL720 inputs** verifies preparation offline. **Run on KL720** asks for confirmation. Leave **Keep KL720 loaded** checked to submit more compatible batches on one upload. The session ends after **32 successful batch submissions** or when you choose **Release KL720**. Every image receives fresh inference.
+In **Measurements**, inspect the overlay, upload count and verified replies. For the named example, the viewer also compares the result with a saved physical run when that reference is available.
+[How to read the device evidence](docs/RESEARCH_WORKSPACE.md#read-the-kl720-result)
+
 ## Start here
 
 | Document | Purpose |
 | --- | --- |
+| [Resident workspace and staged checks](docs/KL720_DEVELOPMENT_CANDIDATE.md) | Try a separate candidate and check model reuse, automatic release and saved results |
+| [Successive KL720 measurements](docs/KL720_SUCCESSIVE_RUNS_20261215.md) | Compare one-shot and resident KL720 workflows, including cold runs and memory costs |
 | [Windows setup, shortcuts and updates](docs/WINDOWS_LOCAL_SETUP.md) | Set up a permanent local application, reuse existing runtimes and reopen results |
 | [Four-route measurement evidence](docs/reviewer_revision/README.md) | Compare deployment agreement with assay reference measurements and inspect the separate DNAi CPU sensitivity study |
 | [Rebuild the six main figures](reader/figures/README.md) | Plot the included measurement tables offline and verify the outputs without model weights or hardware |
@@ -41,7 +53,7 @@ Setup stages that exact source revision outside the development worktree, reuses
 
 The application remembers each pipeline's input and backend. **Settings** lets you choose existing scientific and PLUS interpreters; **Measurements → Recent results** reopens previous outputs. To work directly from a development checkout, the original `scripts/windows/start_radedge_desktop.ps1 -DataRoot D:\radiation-edge-ai-data` command remains available.
 
-Choose **Research inputs**, your **Pipeline**, and **KL720 USB**. Select the compatible input and click **Run assay**. Read counts or burdens in **Measurements**, select a row to view its overlay, or choose **Show export files** for CSVs, case files and device receipts. R1 v2 and ResNet18 take paired FITC/DAPI crops. Spotiflow takes grayscale crops with optional labelled target masks. DNAi v3 takes 1024 × 1024 RGB fields at a declared 0.26 µm/pixel. [Example files and steps for all four models](docs/RESEARCH_ACQUISITIONS.md#run-a-registered-example-through-the-application)
+Choose **Research inputs**, your **Pipeline**, and **KL720 USB**. Select the compatible input and click **Run on KL720**. Read counts or burdens in **Measurements**, select a row to view its overlay, or choose **Show export files** for CSVs, case files and device receipts. R1 v2 and ResNet18 take paired FITC/DAPI crops. Spotiflow takes grayscale crops with optional labelled target masks. DNAi v3 takes 1024 × 1024 RGB fields at a declared 0.26 µm/pixel. [Example files and steps for all four models](docs/RESEARCH_ACQUISITIONS.md#run-a-registered-example-through-the-application)
 
 The December 2 Windows panels reproduced Spotiflow's physical outputs on 47 training crops and DNAi v3's physical outputs on all 27 windows of three registered fields. The previous R1 and ResNet18 panels matched their deployed references on eight paired NASA training acquisitions. In six matched process-time trials the FP32 CPU finished those small burden batches faster on this workstation. [December 2 endpoints and receipts](docs/RESEARCH_ACQUISITIONS.md#december-2-ordinary-input-kl720-runs) · [December 1 paired timings](docs/RESEARCH_ACQUISITION_RESULTS_20261201.md)
 
@@ -176,7 +188,7 @@ Windows launchers and pinned demonstration manifests. Research inference
 uses the registered models, and physical replay additionally uses the
 qualified PLUS environment and historical receipts. [Installation and artifact access](docs/RELEASE_CANDIDATE.md)
 
-The December 3 reviewer-evidence merge was `6fdb0413` (PR #67). All six CI jobs passed on that main revision. The physical acquisitions used `8f4da80`, and the installed Windows application uses `98b66fa`. The November 30 integration of PRs #53–58 at `418c656` also passed all six jobs. [Reviewer-evidence merge](https://github.com/liuifrec/radiation-edge-ai/pull/67) · [December 3 main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46996170443) · [November 30 main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823) · [Installed application and acquisition records](docs/INSTALLED_KL720_ACCEPTANCE_20261202.md)
+The December 3 reviewer-evidence merge was `6fdb0413` (PR #67). All six CI jobs passed on that main revision. The December 2 physical acquisitions used `8f4da80`. The permanent Windows installation remained at `98b66fa` through the December 15 review. The November 30 integration of PRs #53–58 at `418c656` also passed all six jobs. [Reviewer-evidence merge](https://github.com/liuifrec/radiation-edge-ai/pull/67) · [December 3 main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46996170443) · [November 30 main CI](https://github.com/liuifrec/radiation-edge-ai/actions/runs/46350863823) · [Installed application and acquisition records](docs/INSTALLED_KL720_ACCEPTANCE_20261202.md)
 
 ## Research direction
 

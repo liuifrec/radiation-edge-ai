@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+from functools import lru_cache
 from importlib.metadata import version
 from importlib.util import find_spec
 from pathlib import Path
@@ -14,7 +15,7 @@ from PIL import Image
 from .audit_utils import sha256_file
 from .dna_fiber.field_record import EXPECTED_MODEL_SHA256
 from .dna_fiber.research_reference_cpu import GRAPH, SHAPE, checked
-from .hardware.deployment_catalogue import DNAI, NASA, RESNET16
+from .hardware.deployment_catalogue import DNAI, NASA, REFERENCES, RESNET16
 from .research_acquisition import prepare_burden
 from .research_batch import _exclusive, _json, _table
 from .research_manifest import META, load_acquisitions
@@ -29,6 +30,32 @@ GRAPHS = {
 }
 
 
+# Only specialize the app for the verified DNAi fcf20c7 wrappers. An editable
+# checkout with different loader or decoder behavior must run its own code.
+_DNAI_WRAPPERS = {
+    "data/utils.py": "48d66fa90559dd60ff4a041a6de721038c80675e0fe5623c4c6eb00de64e6072",
+    "inference.py": "e9bdf8b843c4ddd5d1e6c4c4eabb6cc54e9f45ac4a4e2d1b93b67e4355218ac6",
+}
+
+
+# SHA-256 of MONAI 1.5.2 compute_importance_map((512, 512), mode="gaussian",
+# sigma_scale=0.125, device="cpu", dtype=torch.float32), in row-major order.
+_GAUSSIAN_SHA256 = "dd3a363382214815caf46e16a5d958af226e25f20696f4170455ef28535d132b"
+
+
+def _dnai_root():
+    spec = find_spec("dnafiber")
+    if spec is None or not spec.origin:
+        raise ValueError("Cannot locate the installed DNAi processing sources")
+    return Path(spec.origin).parent
+
+
+def _fixed_dnai():
+    upstream = _dnai_root()
+    return (version("monai") == "1.5.2" and version("albumentations") == "2.0.8"
+            and all(sha256_file(upstream / name) == digest for name, digest in _DNAI_WRAPPERS.items()))
+
+
 def processing_identity(model):
     """Bind the numerical adapters and their libraries, including the editable DNAi code."""
     package = Path(__file__).parent
@@ -39,10 +66,7 @@ def processing_identity(model):
 
         local = ["dna_fiber/prepare_bie_validation_windows_512.py",
                  "dna_fiber/evaluate_bie_biological_fidelity_512.py"]
-        spec = find_spec("dnafiber")
-        if spec is None or not spec.origin:
-            raise ValueError("Cannot locate the installed DNAi processing sources")
-        upstream = Path(spec.origin).parent
+        upstream = _dnai_root()
         paths = [upstream / name for name in
                  ("data/utils.py", "data/preprocess.py", "data/readers.py", "inference.py")]
         paths.extend((upstream / "postprocess").glob("*.py"))
@@ -57,6 +81,8 @@ def processing_identity(model):
     versions = {name: version(name) for name in libraries}
     if model == DNAI:
         versions["opencv"] = cv2.__version__
+        return {"sources_sha256": sources, "versions": versions,
+                "input_adapter": "fixed_512_v1" if _fixed_dnai() else "upstream"}
     return {"sources_sha256": sources, "versions": versions}
 
 
@@ -126,14 +152,61 @@ def field_preview(row):
         return raw.copy()
 
 
+_RGB_MEAN = (.485, .456, .406)
+_RGB_STD = (.229, .224, .225)
+
+
+def _setup_contract():
+    from .dna_fiber import prepare_bie_validation_windows_512 as w
+
+    geometry = (w.EXPECTED_IMAGE, w.PIXEL_SIZE_UM, w.TILE, w.STRIDE, w.OVERLAP, w.CLARITY)
+    if geometry != ((1, 3, 1024, 1024), .26, 512, 256, .5, 1.):
+        raise ValueError("DNAi field geometry differs from the verified model")
+    return (DNAI, EXPECTED_MODEL_SHA256, REFERENCES[DNAI]["artifacts"]["nef"][1],
+            geometry, tuple(_DNAI_WRAPPERS.items()))
+
+
+def _rgb_transform():
+    import albumentations as A
+
+    return _cached_rgb_transform(_setup_contract(), _RGB_MEAN, _RGB_STD,
+                                 A.Compose, A.Normalize, A.ToTensorV2)
+
+
+@lru_cache(maxsize=1)
+def _cached_rgb_transform(_contract, mean, std, compose, normalize, to_tensor):
+    return compose([normalize(mean=mean, std=std), to_tensor()])
+
+
+def dnai_setup_counts():
+    return {name: {"hits": info.hits, "misses": info.misses} for name, info in (
+        ("rgb_transform", _cached_rgb_transform.cache_info()),
+        ("field_importance", _cached_field_importance.cache_info()),
+    )}
+
+
+def _field_tensor(path):
+    if _fixed_dnai():
+        # The app always uses native RGB and no channel reversal. Load just
+        # the image operations, without Streamlit or the training framework.
+        from dnafiber.data.preprocess import preprocess
+        from dnafiber.data.readers import read_img
+
+        image = preprocess(read_img(path), pixel_size=.26, verbose=False, clarity=1.)
+        transform = _rgb_transform()
+    else:
+        from dnafiber.data.utils import load_image
+        from dnafiber.inference import transform
+
+        image = load_image(path, reverse_channel=False, pixel_size=.26, verbose=False, clarity=1.)
+    return transform(image=image)["image"].unsqueeze(0).numpy().astype(np.float32, copy=False)
+
+
 def prepared_field(row):
-    from dnafiber.data.utils import load_image
-    from dnafiber.inference import transform
     from .dna_fiber.prepare_bie_validation_windows_512 import starts
 
     preview = field_preview(row)
-    image = load_image(Path(row["image"]), reverse_channel=False, pixel_size=.26, verbose=False, clarity=1.)
-    tensor = transform(image=image)["image"].unsqueeze(0).numpy().astype(np.float32, copy=False)
+    tensor = _field_tensor(Path(row["image"]))
     if tensor.shape != (1, 3, 1024, 1024) or not np.isfinite(tensor).all():
         raise ValueError("The upstream DNAi preparation did not preserve the 1024-pixel native field")
     return preview, [(y, x, np.ascontiguousarray(tensor[:, :, y:y+512, x:x+512])) for y in starts(1024) for x in starts(1024)]
@@ -160,17 +233,70 @@ def field(row, cpu, base, *, save_probabilities=False):
     return dict(case, preprocessing_ms=pre_ms, neural_ms=sum(w["neural_ms"] for w in windows))
 
 
-def reconstruct_field(row, preview, base, windows, *, save_probabilities=False):
+def _field_importance():
+    from .dna_fiber.evaluate_bie_biological_fidelity_512 import SIGMA_SCALE, TILE
+
+    if (TILE, SIGMA_SCALE) != (512, .125):
+        raise ValueError("DNAi stitching geometry or sigma differs from the verified model")
+    return _cached_field_importance(_setup_contract(), TILE, SIGMA_SCALE, _GAUSSIAN_SHA256)
+
+
+@lru_cache(maxsize=1)
+def _cached_field_importance(_contract, tile, sigma_scale, expected_digest):
+    """Reuse only the fixed window weights. Fall back on different CPU rounding."""
     import torch
+
+    axis = torch.arange(tile, dtype=torch.float32, device="cpu") - (tile - 1) / 2
+    weights = torch.exp(axis.square() / (-2 * (tile * sigma_scale) ** 2))
+    importance = (weights[:, None] * weights[None, :]).clamp_min_(1e-3).numpy()
+    if hashlib.sha256(importance).hexdigest() != expected_digest:
+        return None
+    importance.setflags(write=False)
+    return importance
+
+
+def _three_class_labels(probs):
+    """Match first-index argmax for the registered three finite probability planes."""
+    if (probs.ndim != 4 or probs.shape[:2] != (1, 3) or probs.dtype != np.float32
+            or not np.isfinite(probs).all()):
+        raise ValueError("Expected three finite FP32 DNAi probability planes")
+    first, second, third = probs[0]
+    labels = (second > first).astype(np.uint8)
+    labels[third > np.maximum(first, second)] = 2
+    return labels
+
+
+def _field_maps(records, directory):
+    import torch
+
+    from .dna_fiber.evaluate_bie_biological_fidelity_512 import (
+        stitch_probabilities,
+        stitch_with_importance,
+    )
+
+    importance = _field_importance() if _fixed_dnai() else None
+    if importance is not None:
+        import cv2
+
+        probs = stitch_with_importance(records, directory, importance)
+        labels = _three_class_labels(probs)
+        seg = cv2.morphologyEx(labels, cv2.MORPH_DILATE, kernel=np.ones((3, 3), dtype=np.uint8))
+        return probs, seg, "fixed_512_v1"
+
     from dnafiber.inference import probas_to_segmentation
+
+    probs = stitch_probabilities(records, directory, "floating")
+    return probs, probas_to_segmentation(torch.from_numpy(probs)), "upstream"
+
+
+def reconstruct_field(row, preview, base, windows, *, save_probabilities=False):
     from dnafiber.postprocess import refine_segmentation
-    from .dna_fiber.evaluate_bie_biological_fidelity_512 import stitch_probabilities
 
     tic = perf_counter()
     records = [{"window_index": w["index"], "image_index": 0, "sample_id": "field", "y": w["y"], "x": w["x"]}
                for w in windows]
-    probs = stitch_probabilities(records, base/"logits", "floating")
-    seg = np.asarray(probas_to_segmentation(torch.from_numpy(probs)), dtype=np.uint8)
+    probs, labels, decoder = _field_maps(records, base/"logits")
+    seg = np.asarray(labels, dtype=np.uint8)
     if seg.shape != (1024, 1024) or not np.isin(seg, [0, 1, 2]).all():
         raise ValueError("Unexpected reconstructed class map")
     fibers = refine_segmentation(seg).valid_copy()
@@ -189,7 +315,7 @@ def reconstruct_field(row, preview, base, windows, *, save_probabilities=False):
         np.save(base/"probabilities.npy", probs, allow_pickle=False)
         files.append("probabilities.npy")
     return {"valid_fibers": len(list(fibers)), "windows": len(windows), "postprocessing_ms": post_ms,
-            "files": {f: sha256_file(base/f) for f in files}}
+            "reconstruction_adapter": decoder, "files": {f: sha256_file(base/f) for f in files}}
 
 
 def burden(row, cpu, base):

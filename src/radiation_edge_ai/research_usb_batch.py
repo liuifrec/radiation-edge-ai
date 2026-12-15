@@ -18,7 +18,8 @@ from .research_acquisition import prepare_burden
 from .research_assay_batch import burden, plane
 from .research_batch import MEASURE, _infer, _json, _plan, _table
 from .research_manifest import META, load_acquisitions
-from .research_usb_worker import checked
+from .research_session_proof import SESSION_FIELDS, upload_verified
+from .research_usb_worker import checked, report_stage
 
 
 def prepare(model, source, base, root):
@@ -70,20 +71,23 @@ class CapturedOutput:
     infer = predict
 
 
-def export(model, root, out, plan, physical):
+def spot_threshold(root):
+    import yaml
+
+    record = model_record("spotiflow/general", variant="full_int16_transport")
+    check = yaml.safe_load(verified_artifact(record, "thresholds.yaml", root).read_bytes())
+    checked(record["threshold"] == check["prob_thresh_best"], "Released Spotiflow threshold changed")
+    return record["threshold"]
+
+
+def export(model, root, out, plan, physical, *, diagnostics=None):
     rows, items = [], []
-    threshold = None
-    if model == SPOT:
-        import yaml
-        record = model_record("spotiflow/general", variant="full_int16_transport")
-        threshold = record["threshold"]
-        check = yaml.safe_load(verified_artifact(record,"thresholds.yaml",root).read_bytes())
-        checked(threshold == check["prob_thresh_best"],"Released Spotiflow threshold changed")
+    threshold = spot_threshold(root) if model == SPOT else None
     checked(len(physical["rows"]) == len(plan["rows"]) and physical["physical_execution"] is True
-            and physical["model_uploads"] == 1 and physical["nef_sha256"] == plan["nef_sha256"], "Incomplete physical batch")
+            and upload_verified(physical) and physical["nef_sha256"] == plan["nef_sha256"], "Incomplete physical batch")
     if model == DNAI:
         from .research_dnai_usb import export_fields
-        return export_fields(out, plan, physical)
+        return export_fields(out, plan, physical, diagnostics=diagnostics)
     for i,(selected,captured) in enumerate(zip(plan["rows"],physical["rows"])):
         tick = perf_counter()
         proxy = CapturedOutput(out/"transport",selected,captured,threshold)
@@ -114,7 +118,7 @@ def export(model, root, out, plan, physical):
     return items, outputs
 
 
-def run(args):
+def run(args, *, transport=None):
     host_entry_utc = datetime.now(timezone.utc).isoformat()
     root, source, out = args.data_root.resolve(strict=True), args.input.resolve(strict=True), args.out.resolve()
     checked(root in out.parents and out != source and source not in out.parents,
@@ -125,10 +129,22 @@ def run(args):
              "physical_execution":False,"model":args.model,"backend":"kl720","status":"started",
              "host_entry_utc":host_entry_utc}
     start = perf_counter()
+    def active():
+        if transport and args.cancel_file.exists():
+            raise InterruptedError("Stopped before sending the next request")
+
     try:
+        if transport:
+            state["request_id"] = args.request_id
+            active()
+        if args.model == DNAI:
+            from .research_assay_batch import dnai_setup_counts
+            before = dnai_setup_counts()
         stage = out/"inputs"
         stage.mkdir()
+        report_stage("Preparing KL720 inputs and checking the registered NEF.")
         plan = prepare(args.model,source,stage,root)
+        state["host_prepare_ms"] = (perf_counter()-start)*1000
         state.update(nef_sha256=plan["nef_sha256"], plan_sha256=sha256_file(stage/"plan.json"),
                      total=len(plan.get("fields", plan["rows"])))
         if args.model == DNAI:
@@ -138,12 +154,25 @@ def run(args):
                    "--plan-sha256",state["plan_sha256"],"--out",str(out/"transport")]
         if args.execute:
             command.append("--execute")
+        if getattr(args, "serial_inputs", False):
+            command.append("--serial-inputs")
         if args.port is not None:
             command += ["--port",str(args.port)]
-        state["command"]=command
-        subprocess.run(command,check=True)
+        report_stage(f"Checking PLUS and prepared input tensors ({len(plan['rows'])}).")
         report = out/"transport/receipt.json"
-        physical = json.loads(report.read_bytes())
+        if transport:
+            active()
+            try:
+                physical = transport.exchange(args, plan, state["plan_sha256"], out)
+            finally:
+                if getattr(transport, "command", None):
+                    state["command"] = transport.command
+            checked(json.loads(report.read_bytes()) == physical, "Worker receipt changed")
+            state.update({k: physical[k] for k in SESSION_FIELDS})
+        else:
+            state["command"] = command
+            subprocess.run(command,check=True)
+            physical = json.loads(report.read_bytes())
         checked(physical["plan_sha256"] == state["plan_sha256"] and physical["model"] == args.model,
                 "PLUS worker returned a different plan")
         state.update(transport_receipt_sha256=sha256_file(report), model_uploads=physical["model_uploads"])
@@ -152,17 +181,29 @@ def run(args):
                     "Physical transport batch did not finish")
             state["submitted"] = physical["submitted"]
             state["physical_execution"] = physical["physical_execution"]
-            state["items"],state["outputs"] = export(args.model,root,out,plan,physical)
+            report_stage("KL720 replies received. Reconstructing measurements and saving exports.")
+            active()
+            export_start = perf_counter()
+            state["items"],state["outputs"] = export(args.model,root,out,plan,physical,diagnostics=state)
+            state["host_export_ms"] = (perf_counter()-export_start)*1000
+            if args.model == DNAI:
+                state["dnai_setup"] = {
+                    key: {k: v-before[key][k] for k, v in values.items()}
+                    for key, values in dnai_setup_counts().items()
+                }
             state.update(status="complete",completed=len(state["items"]),model_load_ms=physical["load_ms"])
         else:
             checked(physical["status"] == "offline_preflight" and physical["model_uploads"] == 0
-                    and not physical["physical_execution"], "Unexpected preflight mode")
+                    and physical["physical_execution"] is False and not physical["rows"]
+                    and physical.get("submitted", 0) == 0 and physical["inputs_verified"] == len(plan["rows"]),
+                    "Unexpected preflight mode")
             state.update(status="offline_preflight",completed=0,inputs_verified=len(plan["rows"]))
     except Exception as exc:
-        state.update(status="failed",error=repr(exc))
+        state.update(status="cancelled" if isinstance(exc, InterruptedError) else "failed",error=repr(exc))
         report = out/"transport/receipt.json"
         if report.is_file():
             failed = json.loads(report.read_bytes())
+            state.update({k: failed[k] for k in SESSION_FIELDS if k in failed})
             state.update(transport_receipt_sha256=sha256_file(report),
                          physical_execution=failed.get("physical_execution",False),
                          model_uploads=failed.get("model_uploads",0),submitted=failed.get("submitted",0))
@@ -173,14 +214,19 @@ def run(args):
     return state
 
 
-def main():
+def arguments(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model",choices=(NASA,RESNET16,SPOT,DNAI),required=True)
     for key in ("input","out","data-root","plus-python"):
         p.add_argument("--"+key,type=Path,required=True)
     p.add_argument("--port",type=int)
+    p.add_argument("--serial-inputs",action="store_true",help="Disable host lookahead for a control run")
     p.add_argument("--execute",action="store_true",help="Submit the sealed research batch to physical USB")
-    run(p.parse_args())
+    return p.parse_args(argv)
+
+
+def main():
+    run(arguments())
 
 
 if __name__ == "__main__":

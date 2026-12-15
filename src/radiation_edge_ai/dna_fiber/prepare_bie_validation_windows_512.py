@@ -18,9 +18,6 @@ from pathlib import Path
 
 import numpy as np
 
-from dnafiber.data.utils import load_image
-from dnafiber.inference import transform
-
 DNAI_COMMIT = "fcf20c7d6eb385675ff7d07da4fdf471589ce0cf"
 PIXEL_SIZE_UM = 0.26
 CLARITY = 1.0
@@ -49,6 +46,9 @@ def starts(length: int) -> list[int]:
 
 
 def main() -> int:
+    from dnafiber.data.utils import load_image
+    from dnafiber.inference import transform
+
     parser = argparse.ArgumentParser()
     default_data_root = Path(
         os.environ.get("RADEDGE_DATA_ROOT", r"D:\radiation-edge-ai-data\data")
