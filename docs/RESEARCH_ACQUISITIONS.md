@@ -66,7 +66,7 @@ For a physical batch, select a **fresh output directory** and explicitly add `--
 
 ### Run a registered example through the application
 
-Open the **Radiation Edge AI** shortcut. Choose a pipeline, **Research inputs**, and **KL720 USB**. Under **Research input**, select the named example below. The workspace verifies the registered manifest and image hashes under the active data root and prepares a one-acquisition CSV in `research_manifests/registered`. Choose **Preview input** to inspect it, then **Run assay**. Choose **Custom input** to import your own compatible images, folder or manifest.
+Open the **Radiation Edge AI** shortcut. Choose a pipeline, **Research inputs**, and **KL720 USB**. Choose **Use KL720 example** for the selected pipeline or pick the named example below under **Research input**. The workspace verifies the registered manifest and image hashes under the active data root and prepares a one-acquisition CSV in `research_manifests/registered`. Choose **Preview input** to inspect it. **Check KL720 inputs** performs an optional offline check. Choose **Run on KL720** to execute the batch. Choose **Custom input** to import your own compatible images, folder or manifest.
 
 | Pipeline selection | Named example | Result to inspect in Measurements |
 | --- | --- | --- |

@@ -126,3 +126,29 @@ def test_registered_match_rechecks_exports_and_pinned_reference(tmp_path, monkey
     (ref / "receipt.json").write_text("{}")
     with pytest.raises(ValueError, match="record changed"):
         review.compare_example(live, current, tmp_path)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="checkout launcher uses Windows PowerShell")
+def test_image_root_inference_preserves_explicit_workspace(tmp_path, monkeypatch):
+    import subprocess
+
+    root = tmp_path / "configured workstation"
+    images = root / "data"
+    images.mkdir(parents=True)
+    (root / "models").mkdir()
+    gui = root / "envs/research-workspace/Scripts/python.exe"
+    gui.parent.mkdir(parents=True)
+    gui.touch()
+    monkeypatch.setenv("RADEDGE_DATA_ROOT", str(images))
+    monkeypatch.setenv("RADEDGE_KL720_PYTHON", str(root / "missing-plus.exe"))
+    script = Path(__file__).resolve().parents[1] / "scripts/windows/start_radedge_desktop.ps1"
+
+    def discover(*args):
+        command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
+                   "-Python", sys.executable, "-Discover", *args]
+        return Path(json.loads(subprocess.check_output(command, timeout=30))["data_root"])
+
+    assert discover() == root
+    assert discover("-DataRoot", str(images)) == images
+    (images / "models").mkdir()
+    assert discover() == images

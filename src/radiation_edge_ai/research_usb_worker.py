@@ -190,7 +190,7 @@ def report_stage(message):
 def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
     model_key = plan["model"]
     model, node = load_resident(kp, group, nef, model_key, state, spot_smoke)
-    report_stage(f"KL720 model loaded. Waiting for {len(plan['rows'])} USB replies.")
+    report_stage("KL720 model loaded. Starting USB inference.")
     for index, item in enumerate(plan["rows"]):
         start = perf_counter()
         x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)

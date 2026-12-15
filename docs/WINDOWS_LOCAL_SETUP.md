@@ -4,7 +4,11 @@ The setup command gives the research workspace a permanent launcher outside the 
 
 ## On the configured research workstation
 
-From a checkout containing the committed revision you want to use:
+To try the current checkout on an already configured workstation, double-click `Start-KL720-Workspace.cmd` in the repository root. This uses the local scientific environments and does not replace the permanent launcher. To inspect discovery without starting the GUI, run `.\Start-KL720-Workspace.cmd -Discover`.
+
+Some dataset tools set `RADEDGE_DATA_ROOT` to the `data` subfolder. The checkout launcher recognizes its parent when that parent contains the managed workspace Python and models, and the subfolder contains neither models nor environments. An explicit `-DataRoot` takes precedence. The launcher leaves the workstation environment unchanged.
+
+For a permanent installation, run setup from a checkout containing the committed revision you want to use.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\setup_local_npu.ps1 -DataRoot D:\radiation-edge-ai-data -Launch
@@ -32,7 +36,7 @@ After setup, use the **Radiation Edge AI** desktop shortcut or `Start Radiation 
 
 1. Open the shortcut and connect the registered KL720. Use **Refresh discovery** if you connect the device after opening the application.
 2. Choose a **Pipeline**, **Research inputs**, and **KL720 USB**. The app remembers each pipeline's input and backend for the next session. Restoring a selection does not run it.
-3. Select a compatible input and choose **Run assay**. The app shows the selected pipeline and fresh result directory before execution. [Input requirements and examples](RESEARCH_ACQUISITIONS.md#run-a-registered-example-through-the-application)
+3. Select a compatible input or choose **Use KL720 example**. Optionally select **Check KL720 inputs**, then choose **Run on KL720**. The app shows the selected pipeline and fresh result directory before execution. [Input requirements and examples](RESEARCH_ACQUISITIONS.md#run-a-registered-example-through-the-application)
 4. Open **Measurements** to inspect the table and overlays. Choose a case in the table or the case selector. **Show export files** opens the saved files. **Recent results → Open selected** reopens a previous result without another inference.
 
 To point to existing runtimes, open **Settings**. Browse to the relevant `python.exe`, then select **Save and refresh**. Empty fields use the normal discovery locations. Explicit `RADEDGE_*_PYTHON` environment variables override saved settings and are shown in the application. A missing explicitly selected interpreter remains an error; the application does not replace a requested KL720 run with CPU inference.

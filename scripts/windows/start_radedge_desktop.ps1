@@ -12,6 +12,18 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# The upstream research tools also use RADEDGE_DATA_ROOT for the images
+# directory. Only infer its parent for an unambiguous, configured workspace.
+if (-not $PSBoundParameters.ContainsKey('DataRoot') -and $env:RADEDGE_DATA_ROOT) {
+    $images = [IO.DirectoryInfo]::new([IO.Path]::GetFullPath($DataRoot))
+    if ($images.Name -eq 'data' -and $images.Parent -and
+        -not (Test-Path -LiteralPath (Join-Path $images.FullName 'models')) -and
+        -not (Test-Path -LiteralPath (Join-Path $images.FullName 'envs')) -and
+        (Test-Path -LiteralPath (Join-Path $images.Parent.FullName 'models') -PathType Container) -and
+        (Test-Path -LiteralPath (Join-Path $images.Parent.FullName 'envs\research-workspace\Scripts\python.exe') -PathType Leaf)) {
+        $DataRoot = $images.Parent.FullName
+    }
+}
 $PreviousPythonPath = $env:PYTHONPATH
 $PreviousIOEncoding = $env:PYTHONIOENCODING
 $PreviousRoot = $env:RADEDGE_REPO_ROOT
