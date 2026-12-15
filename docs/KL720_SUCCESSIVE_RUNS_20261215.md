@@ -2,17 +2,19 @@
 
 15 December 2026 · Local branch `codex/host-profile-20261215` · baseline `81ed4d21333000b36b693bbbc621569b5c100e8b` · measured app `00328dd990657c6dea4e77dd11841bbfada74fb7`
 
-**All 12 distinct-image pairs finished faster with identical scientific outputs.** Cold DNAi was slower and resident DNAi used more memory. The new behavior is available in the development checkout. The permanent installation, firmware, qualified artifacts and manuscripts remain untouched.
+**All 12 distinct-image pairs finished faster with identical scientific outputs.** Cold DNAi was slower and resident DNAi used more memory. Both arms ran on the KL720. These timings compare the two revisions above. The [staged physical checks and final Tk fix](KL720_DEVELOPMENT_CANDIDATE.md#what-was-verified-on-december-15) came later. The permanent installation remained unchanged.
 
 ## Everyday use
 
+From the root of the current checkout on a configured workstation, run the following.
+
 ```powershell
-& 'C:\Users\yul03\.codex\worktrees\host-profile-20261215\radiation-edge-ai\Start-KL720-Workspace.cmd'
+.\Start-KL720-Workspace.cmd
 ```
 
 Choose **Research inputs**, model and **KL720**. Leave **Keep KL720 loaded** checked. Select a named example or compatible images, check inputs and run. Inspect measurements and overlays, then submit a different batch. Look for the same session, zero additional uploads and fresh replies. **Release KL720** frees the device. See the [operator guide](RESEARCH_WORKSPACE.md).
 
-Previously each batch started the runtimes and uploaded the model. The revision retains the scientific host and an exclusive PLUS process across submissions. Each job binds its plan, NEF and decoder to numbered replies and hashed files. Only one job runs at once, with at most one input prepared ahead. A route change, cancellation or failed request retires the session. No automatic retry or CPU fallback occurs.
+The timed baseline already included the DNAi startup changes, packet preparation and reconstruction cache. Each baseline batch started the runtimes and uploaded the model. The revision retains the scientific host and an exclusive PLUS process across submissions. Each job binds its plan, NEF and decoder to numbered replies and hashed files. Only one job runs at once, with at most one input prepared ahead. A route change, cancellation or failed request retires the session. No automatic retry or CPU fallback occurs.
 
 ## Matched results
 
@@ -24,12 +26,14 @@ Baseline → revision medians. Paired effects are revision minus baseline, with 
 | DNAi distinct | 6 | 11.420 → 3.429 | −7.687 [−9.396, −7.587] | 0.0876 → 0.2917 | 9.34 → 2.09 | 3355 → 3568 |
 | DNAi repeat | 2 | 11.534 → 3.305 | −8.229 [−8.622, −7.836] | 0.0867 → 0.3032 | 9.45 → 2.15 | 3355 → 3569 |
 | Spotiflow cold | 2 | 18.204 → 7.588 | −10.616 [−20.776, −0.456] | 0.0798 → 0.1318 | 8.90 → 7.00 | 2921 → 2923 |
-| Spotiflow distinct | 6 | 8.123 → 0.493 | −7.631 [−7.889, −7.310] | 0.123 → 2.029 | 7.72 → 2.85 | 2922 → 2924 |
-| Spotiflow repeat | 2 | 8.072 → 0.503 | −7.569 [−7.618, −7.520] | 0.124 → 1.992 | 7.66 → 2.70 | 2922 → 2926 |
+| Spotiflow distinct | 6 | 8.123 → 0.493 | −7.630 [−7.889, −7.310] | 0.123 → 2.029 | 7.72 → 2.85 | 2922 → 2924 |
+| Spotiflow repeat | 2 | 8.072 → 0.503 | −7.569 [−7.618, −7.520] | 0.124 → 1.991 | 7.66 → 2.70 | 2922 → 2926 |
 
-For each model both versions processed five submissions per block. Baseline went first in block one and revision went first in block two. Each arm processed a first image with an empty application cache, followed by three different images and one repeat. Baseline retained its disk cache. Windows file caches were uncontrolled. Baseline Spotiflow cold runs took 28.371 and 8.038 s, including a first preparation of 20.051 s. Both are retained. Two pairs cannot establish typical cold savings.
+Each route had two counterbalanced session blocks. Each version processed five consecutive submissions per block. Baseline went first in block one and revision went first in block two. The six distinct-image pairs per route were clustered within these two blocks, with three pairs per block. Each arm processed a first image with an empty application cache, followed by three different images and one repeat. Baseline retained its disk cache. Windows file caches were uncontrolled. Baseline Spotiflow cold runs took 28.371 and 8.038 s, including a first preparation of 20.051 s. Both are retained. Two pairs cannot establish typical cold savings.
 
-Timing covers job creation in a ready workspace through verified exported results, including baseline process exit. Discovery, human interaction and explicit release are outside the boundary. Windows job accounting includes descendant CPU and verification. Sampling private committed memory at a requested 10 ms interval can miss short peaks. The paired DNAi distinct peak increased by 212 MiB. These are technical comparisons on one PC. No silicon occupancy, CPU inference advantage, whole-system power or energy was measured.
+The ratios of median elapsed times for distinct inputs were **3.33× for DNAi** and **16.48× for Spotiflow** (baseline median divided by resident median, using unrounded seconds). Taking the median of the individual paired ratios instead gives 3.22× and 16.40×. The older CPU comparisons and the later delivery checks are separate experiments.
+
+Timing starts at job creation in a ready workspace and ends after the independent checks of exported results, including source and NEF identity, raw replies, decoded arrays, measurements, overlays and available deployed references. Baseline process exit is included. Launcher startup, discovery, input selection, human review and explicit session teardown are outside the boundary. Windows job accounting includes descendant CPU and verification. Sampling private committed memory at a requested 10 ms interval can miss short peaks. The paired DNAi distinct peak increased by 212 MiB. These are technical comparisons on one PC. No silicon occupancy, CPU inference advantage, whole-system power or energy was measured.
 
 ### Median stage times for distinct inputs in milliseconds
 
@@ -81,10 +85,12 @@ Both trials used the identical parity-checked graph, fresh full-neural placement
 
 ## Evidence and reproduction
 
-Evidence is local under `D:\radiation-edge-ai-data\scratch\kl720_successive_20261215`. Run this PowerShell command on the idle workstation to verify the archive, start a fresh 40-job comparison and regenerate the tables. Omit `-Execute` for the offline package check.
+The campaign workstation keeps the original evidence under `D:\radiation-edge-ai-data\scratch\kl720_successive_20261215`. The comparison driver requires the original measurement checkout and exact source bytes. The local checkpoint identifies that checkout. On an idle workstation with exclusive KL720 access, the following starts a fresh 40-job comparison and regenerates the tables. Omit `-Execute` to check the archive offline.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\yul03\.codex\worktrees\host-profile-20261215\radiation-edge-ai\scripts\windows\compare_successive_kl720.ps1' -Execute
+$evidence = 'D:\radiation-edge-ai-data\scratch\kl720_successive_20261215'
+$measured = (Get-Content -LiteralPath "$evidence\checkpoint-final.json" -Raw | ConvertFrom-Json).worktree
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$measured\scripts\windows\compare_successive_kl720.ps1" -Execute
 ```
 
 * `protocol.md`, `matched01/protocol.json` and `panel/manifest.json` bind the schedule, code and file and decoded-pixel identities. DNAi used V0 training fields 1135 and 0000–0005. Spotiflow used development crops BPSR1V2D 02983, 02992, 02608, 05214, 05215, 05221 and 05222.

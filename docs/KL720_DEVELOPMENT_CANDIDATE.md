@@ -2,7 +2,8 @@
 
 This checkout includes the four qualified routes, earlier startup and packet work,
 the DNAi reconstruction cache and the resident workspace. The registered models and
-scientific settings are unchanged. StarDist remains unqualified. The
+scientific settings are unchanged. The four qualified routes are NASA R1 v2,
+ResNet18 INT16, Spotiflow general and DNAi v3. StarDist V5, V6 and V7 remain rejected. The
 [matched results](KL720_SUCCESSIVE_RUNS_20261215.md) describe the measured revisions.
 The candidate adds lifecycle checks and has its own delivery checks. No timings are
 transferred to the new build.
@@ -27,7 +28,7 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
    go to a separate revision-specific file. The same external runtimes, registered
    assets and export root are used. Keep other KL720 clients closed, including
    frozen replay tools. Only cooperating research workers honor the device lock.
-2. Choose **Research inputs**, a qualified model and **KL720**. Leave **Keep KL720
+2. Choose **Research inputs**, a qualified model and **KL720 USB**. Leave **Keep KL720
    loaded** checked. Select the named example or compatible images, check inputs,
    then run. Inspect the measurements and select a row to view its overlay.
 3. Submit a different batch. Expect the same session ID, no additional upload and
@@ -37,16 +38,36 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
    before switching to other device software. A model change, deselection, refresh,
    exit, failed job or Stop retires the session. An export already in progress can
    finish after Stop. There is no automatic replay or CPU fallback.
-5. After 32 successful submissions, the workspace releases the session, including
+5. After 32 successful batch submissions, the workspace releases the session, including
    the complete anti-replay history. The next explicit submission loads a fresh
    model. The GUI retains the latest 2,000 log lines. Job logs remain on disk.
    Close the workspace before changing runtimes, sources or registrations.
    Use smaller batches if a long preparation or export hits the 300-second
    worker inactivity timeout.
 
+## What was verified on December 15
+
+The permanent installation stayed at `98b66fa75165c97bb325bbefd2a3ab90d2f857ed`.
+The [timed KL720 comparison](KL720_SUCCESSIVE_RUNS_20261215.md) used earlier revisions.
+
+| Revision | Delivery evidence |
+| --- | --- |
+| Staged physical build `ad404db6aaf7923104db7fe550f893f3ae2021b4` | All four routes passed offline preflight against the registered NEFs and 12 archived tensors. The staged workspace received 41 fresh physical replies across two uploads. |
+| Reviewed candidate `12dcda60d1480d9792c13a8fb6756a16faca297f` | Only the Tk polling timer teardown changed. The launcher, saved settings, two open/close cycles and reopening three results and overlays passed. No repeat inference was needed for this GUI fix. |
+
+Spotiflow processed two different crops followed by 30 repeats of the first.
+Its single upload produced verified replies 0–31. After submission 32 the session
+retired automatically. Submission 33 in the same workspace loaded DNAi v3 and
+verified all nine windows of one field, followed by manual release. All 41
+replies matched the saved scientific references. The same-model restart after
+retirement has [offline coverage](../tests/test_research_resident.py) using a
+reduced test limit.
+
 ## Review and rollback
 
-Use the supplied ZIP's README and verifier for offline arithmetic. For physical
+For offline arithmetic, extract the separate local review ZIP and run
+`python -B verify.py` in its root. The package includes summary tables and hashes.
+The local review ZIP and supporting workstation artifacts stay outside Git. For physical
 reproduction use the original, byte-verified measurement checkout named in
 the linked report. The delivery checkout differs from the timed source.
 

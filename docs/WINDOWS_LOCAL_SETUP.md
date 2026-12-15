@@ -2,6 +2,8 @@
 
 The setup command gives the research workspace a permanent launcher outside the development checkout. It pins a committed source revision, prepares or reuses the lightweight GUI environment, and creates a desktop shortcut. The four physical inference routes continue to use the workstation's existing model files, scientific interpreters and Kneron PLUS runtime.
 
+To stage a side-by-side development build with a separate launcher and preferences, use the [candidate setup instructions](KL720_DEVELOPMENT_CANDIDATE.md). The default setup below selects the permanent application.
+
 ## On the configured research workstation
 
 To try the current checkout on an already configured workstation, double-click `Start-KL720-Workspace.cmd` in the repository root. This uses the local scientific environments and does not replace the permanent launcher. To inspect discovery without starting the GUI, run `.\Start-KL720-Workspace.cmd -Discover`.

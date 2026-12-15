@@ -33,9 +33,11 @@ The following example outputs were reproduced on the physical workstation on 15 
 | Spotiflow general | BPSR1V2D_02983 | 1 | 25 spots in crop, 15 in target nucleus |
 | DNAi v3 | 1__tile_4 | 9 | 12 valid fibers |
 
-### Successive KL720 submissions in the development checkout
+### Successive KL720 submissions
 
-Open `Start-KL720-Workspace.cmd` and select **Research inputs** and the KL720 backend. With **Keep KL720 loaded** checked, submit a folder or CSV, inspect **Measurements**, then return to **Run assay** and submit a different compatible selection. Each run has its own folder, input plan and receipts. A repeated image also goes through physical inference. A valid second run shows the same session ID, zero model uploads and new numbered replies. DNAi requires nine replies per field. See the [matched comparison](KL720_SUCCESSIVE_RUNS_20261215.md).
+Use a launcher that includes the [resident workspace](KL720_DEVELOPMENT_CANDIDATE.md), or open `Start-KL720-Workspace.cmd` from this checkout. Select **Research inputs** and the KL720 backend. With **Keep KL720 loaded** checked, submit a folder or CSV, inspect **Measurements**, then return to **Run assay** and submit a different compatible selection. Each run has its own folder, input plan and receipts. A repeated image also goes through physical inference. A valid second run shows the same session ID, zero model uploads and new numbered replies. DNAi requires nine replies per field. See the [matched comparison](KL720_SUCCESSIVE_RUNS_20261215.md).
+
+The counter advances once per **successful batch submission**, regardless of how many images or windows the batch contains. At 32, the workspace releases the model and clears the session history. The next explicit run starts a new session and uploads the selected model, even if you choose the same model again.
 
 **Release KL720**, clearing the checkbox, changing the route, refreshing discovery or closing the workspace releases the connection and the host. Leave the checkbox clear for a separate process and upload on every batch. **Stop KL720** in resident mode requests cancellation at the next safe boundary. An in-flight transfer or export may finish. A cancellation or failed request ends the session. Inspect the last result and log, reconnect if needed, refresh discovery and start a new run. The workspace never retries a failed transfer or switches to CPU automatically. Close the workspace before editing scripts or changing environments.
 
@@ -43,17 +45,17 @@ The viewer reports model uploads, submitted inputs and verified replies separate
 
 Choose a CPU backend explicitly for a CPU batch. **Stop after current image** preserves completed cases. To resume, select the original input and backend and then the interrupted output directory. **Frozen reference** offers authenticated measurement export or a source-bound replay of the original panel.
 
-Each pipeline remembers its input location, input mode and selected backend between sessions. Restoring these selections does not start inference. **Measurements → Recent results → Open selected** reopens one of the ten most recent result directories. **Settings** can save paths to existing NASA, DNAi, Spotiflow and Kneron PLUS Python interpreters. Select **Save and refresh** after changing them. A missing explicitly configured interpreter is reported rather than replaced with another runtime. Preferences and recent-result locations are stored under the selected data root in `config/research_workspace.json`; numerical model settings and assay receipts remain separate.
+Each pipeline remembers its input location, input mode and selected backend between sessions. Restoring these selections does not start inference. **Measurements → Recent results → Open selected** reopens one of the ten most recent result directories. **Settings** can save paths to existing NASA, DNAi, Spotiflow and Kneron PLUS Python interpreters. Select **Save and refresh** after changing them. A missing explicitly configured interpreter is reported rather than replaced with another runtime. The permanent application uses `config/research_workspace.json` under the data root. A staged development candidate starts from those preferences and saves to `config/research_workspace-<commit>.json`. To reopen results from another revision, choose **Open result folder…**. Scientific settings and receipts remain separate.
 
 ### Keep one model loaded for a batch
 
-Choose **Research inputs** and **KL720 USB**. Put inputs for one pipeline in the same supported manifest or folder and launch one job. Each job uploads the selected NEF once. With multiple tensors, the worker can prepare one ahead while the device handles the preceding request. A single DNAi field contains nine windows.
+Choose **Research inputs** and **KL720 USB**. Put inputs for one pipeline in the same supported manifest or folder and launch one job. The first job in a session uploads the NEF once. Compatible later jobs verify the loaded model and record zero additional uploads. With multiple tensors, the worker can prepare one ahead while the device handles the preceding request. A single DNAi field contains nine windows.
 
-When the worker reports a complete batch, the viewer shows the time from model load completion through the final evidence write and the share spent in USB exchange. This fraction includes transfers. It does not measure chip occupancy. For a serial control use `--serial-inputs` on the research USB batch command. [Measurements, scope and offline verification](KL720_RESIDENT_BATCH_20261215.md)
+When the worker reports a complete batch, the viewer shows the resident loop time and the share spent in USB exchange. This fraction includes transfers. It does not measure chip occupancy. For a serial control use `--serial-inputs` on the research USB batch command. [Measurements, scope and offline verification](KL720_RESIDENT_BATCH_20261215.md)
 
 #### DNAi on Windows
 
-For a supported DNAi v3 job, read **DNAi reconstruction and export** in the result timing line. The first run may compile fiber-processing functions. A later job can reuse those functions on the same PC. The displayed reuse count concerns host code. Each physical batch still loads the KL720 model once.
+For a supported DNAi v3 job, read **DNAi reconstruction and export** in the result timing line. The first run may compile fiber-processing functions. A later job can reuse those functions on the same PC. The displayed reuse count concerns host code. Host code can be reused even after the KL720 session ends. Check the session ID and upload count separately.
 
 The code cache lives in `%LOCALAPPDATA%\RadiationEdgeAI\Numba` under the local Windows profile. A change to the processing sources, registered versions or relevant compiler settings selects a different cache or disables reuse. For a fresh uncached job set `$env:RADEDGE_DNAI_JIT_CACHE = '0'` in the PowerShell session before launching the checkout. Use a new results folder. Closing that session leaves other sessions unchanged. [Validation and timing scope](KL720_RESIDENT_BATCH_20261215.md#dnai-host-follow-up)
 

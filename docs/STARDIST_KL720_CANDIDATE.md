@@ -1,5 +1,7 @@
 # StarDist 2D versatile fluorescence on 320 × 320 nuclear fields
 
+**Status on December 15, 2026.** V5, V6 and V7 failed the unchanged training-only numerical screen. V7 missed both the relative count-error and instance F1 limits. The four qualified routes remain unchanged. [Training results, precision trials and proposed decoder checks](KL720_SUCCESSIVE_RUNS_20261215.md#stardist-qualification)
+
 The released network predicts a probability and 32 distances on a 160 × 160 grid for each grayscale field. The host applies StarDist 0.9.1's thresholds, sparse nonmaximum suppression and polygon rasterization. Nuclear counts and mean area are reported in objects per field and pixels² per object. The model has no output for micronucleus classification. [Released model](https://github.com/stardist/stardist-models/releases/tag/v0.1) · [Native endpoints and annotations](MNFINDER_PUBLIC_MICRONUCLEI.md)
 
 The protocol froze the readout and stage-specific acceptance criteria at `18ec947` before opening new results. The readout contains all 16 central 320 × 320 regions from the registered MNFinder v1.2.3 test set. The StarDist archive, config, weights, thresholds, test membership, prior native masks and derived input arrays are authenticated. Each new report binds both returned heads, source metadata and the paired instance masks. [Engineering protocol](STARDIST_ENGINEERING_V1.json) · [Model and artifact identities](../src/radiation_edge_ai/hardware/stardist_screen.json)
