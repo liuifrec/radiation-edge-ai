@@ -174,7 +174,7 @@ class Workspace:
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.selected()
         self.scan()
-        root.after(100, self.poll)
+        self._poll_id = root.after(100, self.poll)
 
     @property
     def current(self):
@@ -875,7 +875,7 @@ class Workspace:
         if not self.busy and self.session.model and not self.session.active:
             self.release_session()
             self.status.set("KL720 host exited. Check the device before starting a new run.")
-        self.root.after(100, self.poll)
+        self._poll_id = self.root.after(100, self.poll)
 
     def close(self):
         if self.busy:
@@ -883,6 +883,7 @@ class Workspace:
         else:
             self.remember_current()
             self.release_session()
+            self.root.after_cancel(self._poll_id)
             self.root.destroy()
 
 
