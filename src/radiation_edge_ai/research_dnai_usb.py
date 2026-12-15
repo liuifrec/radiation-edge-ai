@@ -1,5 +1,6 @@
 """Stage ordinary DNAi fields for a resident USB run and reconstruct its received logits."""
 import hashlib
+from io import BytesIO
 from pathlib import Path
 from time import perf_counter
 
@@ -36,6 +37,21 @@ def prepare_fields(items, base, digest):
     return plan
 
 
+def _copy_received_logits(source, destination, expected):
+    """Decode the same bytes we authenticate and preserve an independent case file."""
+    blob = source.read_bytes()
+    checked(hashlib.sha256(blob).hexdigest() == expected, "Saved DNAi device output changed")
+    array = np.load(BytesIO(blob), allow_pickle=False)
+    checked(isinstance(array, np.ndarray) and array.shape == INPUT_SHAPES[DNAI]
+            and array.dtype == np.float32 and np.isfinite(array).all(),
+            "Expected finite DNAi FP32 logits from PLUS")
+    with destination.open("xb") as handle:
+        handle.write(blob)
+    digest = sha256_file(destination)
+    checked(digest == expected, "Exported DNAi logits differ from the received output")
+    return digest
+
+
 def export_fields(out, plan, physical):
     checked(processing_identity(DNAI) == plan["processing"], "DNAi processing changed after staging")
     items, table = [], []
@@ -57,15 +73,11 @@ def export_fields(out, plan, physical):
                     and captured["output"] == f"output-{i:05d}.npy", "Received a different DNAi field or window")
             output = out/"transport"/captured["output"]
             raw = out/"transport"/f"{i:05d}.bin"
-            checked(sha256_file(output) == captured["output_sha256"] and
-                    sha256_file(raw) == captured["raw"]["allocation"]["sha256"], "Saved DNAi device output changed")
-            array = np.load(output, allow_pickle=False)
-            checked(array.shape == INPUT_SHAPES[DNAI] and array.dtype == np.float32 and np.isfinite(array).all(),
-                    "Expected finite DNAi FP32 logits from PLUS")
+            checked(sha256_file(raw) == captured["raw"]["allocation"]["sha256"], "Saved DNAi device output changed")
             name = f"00_{w:02d}_field.npy"
-            np.save(logits/name, array, allow_pickle=False)
+            digest = _copy_received_logits(output, logits/name, captured["output_sha256"])
             windows.append({"index": w, "y": y, "x": x, "tensor_bytes_sha256": selected["tensor_bytes_sha256"],
-                            "logits_file": "logits/"+name, "logits_sha256": sha256_file(logits/name),
+                            "logits_file": "logits/"+name, "logits_sha256": digest,
                             "inference_number": i, "raw_sha256": captured["raw"]["allocation"]["sha256"],
                             **{k: captured[k] for k in ("send_receive_ms", "pack_and_stage_ms", "worker_host_ms")}})
         case = reconstruct_field(row, preview, case_dir, windows, save_probabilities=True)

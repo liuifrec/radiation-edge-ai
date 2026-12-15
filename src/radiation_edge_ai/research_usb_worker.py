@@ -183,14 +183,20 @@ def exchange(kp, group, model_key, model, node, x, index, item, out, state, *, s
                          "worker_host_ms": (perf_counter()-start)*1000})
 
 
+def report_stage(message):
+    print(json.dumps({"event": "kl720_stage", "message": message}), flush=True)
+
+
 def resident(kp, group, nef, plan, folder, out, state, spot_smoke=None):
     model_key = plan["model"]
     model, node = load_resident(kp, group, nef, model_key, state, spot_smoke)
+    report_stage(f"KL720 model loaded. Waiting for {len(plan['rows'])} USB replies.")
     for index, item in enumerate(plan["rows"]):
         start = perf_counter()
         x = tensor(folder/item["tensor"], item["tensor_sha256"], model_key)
         exchange(kp, group, model_key, model, node, x, index, item, out, state, started=start)
         if model_key == DNAI:
+            report_stage(f"KL720 verified {index+1}/{len(plan['rows'])} window replies. Field {item['field_id']}.")
             if item["window_index"] == len(FIELD_OFFSETS) - 1:
                 print(json.dumps({"event":"progress", "item_id":item["field_id"],
                                   "completed":item["field_index"]+1, "total":len(plan["fields"])}), flush=True)
@@ -248,6 +254,7 @@ def run(args):
         state["system"] = kp.core.get_system_info(group, port).get_member_variable_dict()
         check_device(state["device"], state["system"], firmware, expected_kn=kn)
         state["device_connect_and_identity_ms"] = (perf_counter()-connect_start)*1000
+        report_stage("KL720 identity checked. Uploading one model for this batch.")
         resident(kp, group, nef, plan, args.plan.resolve().parent, out, state, smoke)
         state.update(status="complete",physical_execution=True)
         return state

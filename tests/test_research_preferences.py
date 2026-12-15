@@ -206,6 +206,10 @@ def test_real_tk_workspace_preferences_settings_and_recent_results(tmp_path, mon
         app = desktop.Workspace(root, data)
         drain()
         assert app.backend.get() == w.NPU and str(app.start.cget("state")) == "disabled"
+        assert app.current == w.NASA and app.start.cget("text") == "Run on KL720"
+        assert str(app.check.cget("state")) == "disabled"
+        app.model.set(w.MODELS[w.SPOT][0])
+        app.selected(SimpleNamespace(widget=app.selectors[0]))
         assert "11.724" in app.scope.get() and "not established" in app.scope.get()
         app.source.set("spot-crops.csv")
         app.model.set(w.MODELS[w.NASA][0])

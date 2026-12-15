@@ -13,12 +13,13 @@ from uuid import uuid4
 from .desktop_runtime import outside_repository, sha256
 from .hardware.deployment_catalogue import NASA, RESEARCH_EXAMPLES, SPOT, catalogue
 from .research_examples import example_path, prepare_example
+from .research_kl720_review import compare_example, preflight_summary
 from .research_preferences import (
     checked_runtime_paths, load_preferences, preferences_path, remember_result,
     remember_selection, save_preferences,
 )
 from .research_workflow import (
-    ARCHIVE, FROZEN, INPUT_SCOPE, MODELS, NPU, ONNX, RESEARCH, TORCH, choices,
+    ARCHIVE, FROZEN, INPUT_SCOPE, MODELS, NPU, ONNX, PREFLIGHT, RESEARCH, TORCH, choices,
     discover, job_result_directory, make_job, research_usb_issues, run_workflow, source_checkout,
 )
 
@@ -41,7 +42,7 @@ class Workspace:
         self.model_ids = {value[0]: key for key, value in MODELS.items()}
         initial_model = self.preferences["last_model"]
         if initial_model not in MODELS:
-            initial_model = SPOT
+            initial_model = NASA
         self._selection_model = initial_model
         self.model = tk.StringVar(value=MODELS[initial_model][0])
         self.mode = tk.StringVar(value=RESEARCH)
@@ -107,10 +108,12 @@ class Workspace:
             self.input_buttons.append(button)
         controls = ttk.Frame(run)
         controls.grid(row=6, column=0, columnspan=2, sticky="w", pady=15)
+        self.demo = ttk.Button(controls, text="Use KL720 example", command=self.use_kl720_example)
+        self.check = ttk.Button(controls, text="Check KL720 inputs", command=lambda: self.submit(preflight=True))
         self.start = ttk.Button(controls, text="Run", command=self.submit)
         self.resume = ttk.Button(controls, text="Resume CPU batch…", command=self.resume_batch)
         self.cancel = ttk.Button(controls, text="Stop after current image", command=self.stop, state="disabled")
-        for b in (self.start, self.resume, self.cancel):
+        for b in (self.demo, self.check, self.start, self.resume, self.cancel):
             b.pack(side="left", padx=3)
         ttk.Progressbar(run, variable=self.progress, maximum=100).grid(
             row=7, column=0, columnspan=2, sticky="ew", pady=5)
@@ -181,6 +184,20 @@ class Workspace:
             self.source.set(str(path))
             self.status.set(f"Selected {self.example.get()} • {path}")
         self.remember_current()
+
+    def use_kl720_example(self):
+        """Select an authenticated example without starting a job or uploading a model."""
+        try:
+            path = prepare_example(self.data, self.current)
+        except (OSError, ValueError) as exc:
+            self.error(str(exc))
+            return
+        self.mode.set(RESEARCH)
+        self.backend.set(NPU)
+        self.source.set(str(path))
+        self.selected()
+        self.remember_current()
+        self.status.set("KL720 example selected. Preview the input, check it offline or run on the device.")
 
     def restore_selection(self, model):
         saved = self.preferences["selections"].get(model, {})
@@ -263,13 +280,18 @@ class Workspace:
         physical_batch = not frozen and self.backend.get() == NPU
         issues = research_usb_issues(self.inventory, self.current) if physical_batch and self.inventory else []
         ready = values and self.inventory and not self.busy and not issues
-        self.start.configure(state="normal" if ready else "disabled",
-                             text="Export reference results" if self.backend.get() == ARCHIVE else "Run assay")
+        self.demo.configure(state="disabled" if self.busy else "normal")
+        checkable = (physical_batch and self.inventory and not self.busy
+                     and not research_usb_issues(self.inventory, self.current, require_device=False))
+        self.check.configure(state="normal" if checkable else "disabled")
+        button = {ARCHIVE: "Export reference results", NPU: "Run on KL720"}.get(self.backend.get(), "Run on CPU")
+        self.start.configure(state="normal" if ready else "disabled", text=button)
         batch = not frozen and self.backend.get() in (ONNX, TORCH)
         self.resume.configure(state="normal" if batch and self.inventory and not self.busy else "disabled")
         if physical_batch and self.inventory:
             self.scope_info.configure(text="\n".join(issues) if issues else
-                                      f"One KL720 model upload per batch. Results will be saved under {self.data / 'research_runs'}.")
+                                      f"One KL720 upload per batch. Check inputs offline without using the device. "
+                                      f"Results go to {self.data / 'research_runs'}.")
         elif self.inventory and not frozen:
             self.scope_info.configure(text=f"Results will be saved under {self.data / 'research_runs'}.")
         elif self.inventory:
@@ -524,7 +546,7 @@ class Workspace:
         if path:
             self.submit(path)
 
-    def submit(self, resume_dir=None):
+    def submit(self, resume_dir=None, *, preflight=False):
         from tkinter import messagebox
         if self.busy:
             return
@@ -532,7 +554,8 @@ class Workspace:
         signal = self.data / "research_runs" / (".cancel_" + uuid4().hex)
         try:
             settings, job = make_job(self.repo, self.inventory, self.current, self.mode.get(), self.backend.get(),
-                                     self.source.get(), resume_dir or "", resume=bool(resume_dir), cancel=signal)
+                                     self.source.get(), resume_dir or "", resume=bool(resume_dir), cancel=signal,
+                                     preflight=preflight)
         except (ValueError, OSError) as exc:
             self.error(str(exc))
             return
@@ -546,8 +569,11 @@ class Workspace:
         self.job = job
         self.cancel_path = signal if "--cancel-file" in job.argv else None
         self.cancel.configure(state="normal" if self.cancel_path else "disabled")
-        self.status.set("Verifying inputs and loading " + self.model.get() if self.job.backend != ARCHIVE
-                        else "Authenticating archived measurements")
+        if preflight:
+            self.status.set("Checking KL720 inputs offline. No model upload or inference.")
+        else:
+            self.status.set("Verifying inputs and loading " + self.model.get() if self.job.backend != ARCHIVE
+                            else "Authenticating archived measurements")
         self.progress.set(0)
         self.refresh.configure(state="disabled")
         self.selected()
@@ -580,6 +606,12 @@ class Workspace:
         if path:
             self.review(Path(path))
 
+    def show_input_check(self, folder, receipt):
+        message = preflight_summary(folder, receipt)
+        self.status.set(message)
+        self.scope_info.configure(text=message + " Run on KL720 checks inputs again.")
+        self.note(message + " " + str(folder))
+
     def review(self, folder, *, launcher=None):
         self.result_dir = folder
         self.timing.configure(text="")
@@ -594,11 +626,22 @@ class Workspace:
                         "replay_receipt.json", "launcher_receipt.json") if (folder / filename).is_file()),
                         folder / "receipt.json")
             receipt = json.loads(path.read_bytes()) if path.is_file() else {}
+            if receipt.get("status") == "offline_preflight" and receipt.get("schema") == "research_usb_measurements_v1":
+                self.show_input_check(folder, receipt)
+                return
             checksums = receipt.get("exports", receipt.get("outputs", {}))
             if (receipt.get("schema") == "research_usb_measurements_v1"
                     and receipt.get("transport_receipt_sha256")
                     and receipt.get("status") in ("complete", "failed")):
-                self.timing.configure(text=physical_timings(folder, receipt, launcher=launcher))
+                timing = physical_timings(folder, receipt, launcher=launcher)
+                if receipt["status"] == "complete":
+                    try:
+                        comparison = compare_example(folder, receipt, self.data)
+                    except (OSError, KeyError, ValueError, TypeError, IndexError) as exc:
+                        comparison = f"KL720 example comparison failed: {exc}"
+                    if comparison:
+                        timing = comparison + "\n" + timing
+                self.timing.configure(text=timing)
             self.figure_hashes = {}
             for item in receipt.get("items", []):
                 if item.get("overlay"):
@@ -637,7 +680,7 @@ class Workspace:
             evidence = "recorded file hashes" if checksums else "original runner files • review provenance"
             self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
             self.remember_review(folder)
-        except (OSError, ValueError, KeyError, StopIteration) as exc:
+        except (OSError, ValueError, KeyError, TypeError, StopIteration) as exc:
             self.error(str(exc))
 
     def show_overlay(self):
@@ -728,8 +771,12 @@ class Workspace:
                 self.note(value)
                 try:
                     msg = json.loads(value)
-                    if isinstance(msg, dict) and msg.get("event") == "progress":
-                        self.progress.set(100 * msg["completed"] / msg["total"])
+                    if isinstance(msg, dict) and msg.get("event") == "kl720_stage":
+                        self.status.set(msg["message"])
+                    elif isinstance(msg, dict) and msg.get("event") == "progress":
+                        # A USB reply still needs reconstruction and export.
+                        maximum = 95 if self.job.hardware_requested else 100
+                        self.progress.set(maximum * msg["completed"] / msg["total"])
                         self.status.set(f"{msg['completed']} / {msg['total']} • {msg.get('item_id', '')}")
                 except (ValueError, KeyError, ZeroDivisionError):
                     pass
@@ -745,7 +792,19 @@ class Workspace:
                 elif kind == "done":
                     self.launcher = value
                     rec = json.loads(value.read_bytes())
-                    self.result_dir = job_result_directory(self.job, value, self.data)
+                    output = job_result_directory(self.job, value, self.data)
+                    if self.job.action == PREFLIGHT:
+                        # Keep the open measurement table bound to its original export directory.
+                        try:
+                            check = json.loads((output / "receipt.json").read_bytes())
+                            if rec["exit_code"] != 0:
+                                raise ValueError(check.get("error") or "See Runtime and log.")
+                            self.show_input_check(output, check)
+                            self.progress.set(100)
+                        except (OSError, ValueError, KeyError, TypeError) as exc:
+                            self.error(f"KL720 input check failed: {exc}")
+                        continue
+                    self.result_dir = output
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
                         self.review(self.result_dir, launcher=rec)

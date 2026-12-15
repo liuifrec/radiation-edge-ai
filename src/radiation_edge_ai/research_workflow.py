@@ -21,6 +21,7 @@ FROZEN = "Frozen reference"
 RESEARCH = "Research inputs"
 ARCHIVE = "Review archived measurements"
 NPU = "KL720 USB"
+PREFLIGHT = "kl720-input-check"
 TORCH = "CPU · PyTorch"
 ONNX = "CPU · ONNX"
 MODELS = {
@@ -114,7 +115,7 @@ def discover(data_root, scan=False):
             "runtime_sources": runtime_sources, "warnings": warnings}
 
 
-def research_usb_issues(inventory, model):
+def research_usb_issues(inventory, model, *, require_device=True):
     """Report missing prerequisites for the selected research route before loading a model."""
     issues = []
     for runtime in (MODEL_RUNTIME[model], "plus"):
@@ -129,6 +130,8 @@ def research_usb_issues(inventory, model):
     if model == SPOT:
         files["Spotiflow spot threshold"] = Path(inventory["spot_usb_files"]["thresholds.yaml"])
     issues.extend(f"Missing {name} at {path}." for name, path in files.items() if not path.is_file())
+    if not require_device:
+        return issues
     state = inventory["device"]["state"]
     if state == "unavailable":
         issues.append("Connect the registered KL720 and select Refresh discovery.")
@@ -231,7 +234,10 @@ def job_result_directory(job, launcher, data_root):
     return launcher.parent
 
 
-def make_job(repo, inventory, model, mode, backend, source="", output="", *, resume=False, cancel=None):
+def make_job(repo, inventory, model, mode, backend, source="", output="", *, resume=False, cancel=None,
+             preflight=False):
+    if preflight and (mode != RESEARCH or backend != NPU or resume):
+        raise ValueError("KL720 input checks require a new KL720 research batch.")
     if backend not in choices(model, mode):
         raise ValueError("This model has no runner for the selected mode and backend.")
     root = Path(inventory["data_root"]).resolve()
@@ -277,7 +283,9 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
         python = file_path(settings.scientific_python, f"{kind} Python ({RUNTIMES[kind][0]})")
         command = [str(python), "-B", "-u", "-m", "radiation_edge_ai.research_usb_batch",
                    "--model", model, "--input", str(Path(source).resolve()), "--out", out,
-                   "--data-root", str(root), "--plus-python", settings.kl720_python, "--execute"]
+                   "--data-root", str(root), "--plus-python", settings.kl720_python]
+        if not preflight:
+            command.append("--execute")
         if settings.kl720_port is not None:
             command.extend(["--port", str(settings.kl720_port)])
     elif mode == RESEARCH:
@@ -324,6 +332,7 @@ def make_job(repo, inventory, model, mode, backend, source="", output="", *, res
         if sha256(root / relative) != digest:
             raise ValueError("The archived smoke receipt differs from the qualified identity.")
     selected = Path(source).resolve() if source and Path(source).is_file() else None
-    return settings, Job("research-workflow", tuple(command), str(selected) if selected else None,
-                         sha256(selected) if selected else None, backend, model, physical, out,
+    action = PREFLIGHT if preflight else "research-workflow"
+    return settings, Job(action, tuple(command), str(selected) if selected else None,
+                         sha256(selected) if selected else None, backend, model, physical and not preflight, out,
                          str(runtime_root) if runtime_root else None)

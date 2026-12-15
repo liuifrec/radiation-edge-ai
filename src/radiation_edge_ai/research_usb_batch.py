@@ -18,7 +18,7 @@ from .research_acquisition import prepare_burden
 from .research_assay_batch import burden, plane
 from .research_batch import MEASURE, _infer, _json, _plan, _table
 from .research_manifest import META, load_acquisitions
-from .research_usb_worker import checked
+from .research_usb_worker import checked, report_stage
 
 
 def prepare(model, source, base, root):
@@ -128,6 +128,7 @@ def run(args):
     try:
         stage = out/"inputs"
         stage.mkdir()
+        report_stage("Preparing KL720 inputs and checking the registered NEF.")
         plan = prepare(args.model,source,stage,root)
         state.update(nef_sha256=plan["nef_sha256"], plan_sha256=sha256_file(stage/"plan.json"),
                      total=len(plan.get("fields", plan["rows"])))
@@ -141,6 +142,7 @@ def run(args):
         if args.port is not None:
             command += ["--port",str(args.port)]
         state["command"]=command
+        report_stage(f"Checking PLUS and prepared input tensors ({len(plan['rows'])}).")
         subprocess.run(command,check=True)
         report = out/"transport/receipt.json"
         physical = json.loads(report.read_bytes())
@@ -152,11 +154,14 @@ def run(args):
                     "Physical transport batch did not finish")
             state["submitted"] = physical["submitted"]
             state["physical_execution"] = physical["physical_execution"]
+            report_stage("KL720 replies received. Reconstructing measurements and saving exports.")
             state["items"],state["outputs"] = export(args.model,root,out,plan,physical)
             state.update(status="complete",completed=len(state["items"]),model_load_ms=physical["load_ms"])
         else:
             checked(physical["status"] == "offline_preflight" and physical["model_uploads"] == 0
-                    and not physical["physical_execution"], "Unexpected preflight mode")
+                    and physical["physical_execution"] is False and not physical["rows"]
+                    and physical.get("submitted", 0) == 0 and physical["inputs_verified"] == len(plan["rows"]),
+                    "Unexpected preflight mode")
             state.update(status="offline_preflight",completed=0,inputs_verified=len(plan["rows"]))
     except Exception as exc:
         state.update(status="failed",error=repr(exc))
