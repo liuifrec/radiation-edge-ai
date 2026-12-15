@@ -155,10 +155,16 @@ def source_checkout():
     return base
 
 
-def run_workflow(job, settings, repo, emit=print):
+def run_workflow(job, settings, repo, emit=print, *, session=None, cancel_file=None):
     if job.action == "run-assay" and job.assay_id == NASA:
         validate_burden_inputs(Path(job.source))
-    launcher = run_job(job, settings, repo, emit)
+    if session and job.hardware_requested and job.argv[4:5] == ("radiation_edge_ai.research_usb_batch",):
+        from functools import partial
+        launcher = run_job(job, settings, repo, emit, executor=partial(session.execute, cancel_file=cancel_file))
+    else:
+        if session and job.action != PREFLIGHT:
+            session.close()
+        launcher = run_job(job, settings, repo, emit)
     if job.action != "run-assay" or read_object(launcher)["exit_code"] != 0:
         return launcher
     from .assay_runtime import create_registered_assay_result_package

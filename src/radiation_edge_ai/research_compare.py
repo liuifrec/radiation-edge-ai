@@ -17,6 +17,7 @@ from .hardware.pretrained_models import model_record, verified_artifact
 from .hardware.spotiflow_plus import DLL_SHA
 from .hardware.spotiflow_transport import check_device
 from .research_assay_batch import GRAPHS
+from .research_session_proof import upload_verified
 from .research_batch import _json, _table
 from .research_manifest import META
 from .research_usb_worker import MODEL_IDS, checked, neural16, tensor
@@ -58,7 +59,7 @@ def records(folder, data_root):
             and receipt["physical_execution"] is True
             and device["physical_execution"] is True
             and device["status"] == "complete"
-            and device["model_uploads"] == receipt["model_uploads"] == 1
+            and upload_verified(device, receipt)
             and device["runtime"] == "3.2.0"
             and device["dll_sha256"] == DLL_SHA
             and device["model"] == model
@@ -172,7 +173,7 @@ def records(folder, data_root):
                 header
                 == {
                     "product_id": 0x720,
-                    "inference_number": i,
+                    "inference_number": device.get("inference_start", 0) + i,
                     "crop_number": 0,
                     "num_output_node": 2 if model == SPOT else 1,
                 },

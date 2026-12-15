@@ -245,7 +245,7 @@ def build_job(settings: Settings, repo: Path, action: str,
 
 
 def run_job(job: Job, settings: Settings, repo: Path,
-            emit: Callable[[str], None] = lambda text: None) -> Path:
+            emit: Callable[[str], None] = lambda text: None, *, executor=None) -> Path:
     """Run one explicit job; preserve byte logs and a separate launcher receipt.
 
     Readiness is not assumed from exit code zero. Existing CLI verification and
@@ -280,18 +280,24 @@ def run_job(job: Job, settings: Settings, repo: Path,
     try:
         with (folder / "console.raw").open("xb") as raw, \
                 (folder / "console.txt").open("x", encoding="utf-8") as text:
-            with subprocess.Popen(list(job.argv), cwd=str(execution_root), env=env,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  shell=False, bufsize=0) as process:
-                assert process.stdout is not None
-                for line in process.stdout:
-                    raw.write(line)
-                    raw.flush()
-                    decoded = line.decode("utf-8", errors="backslashreplace")
-                    text.write(decoded)
-                    text.flush()
-                    emit(decoded)
-                rc = process.wait()
+            def write(line):
+                raw.write(line)
+                raw.flush()
+                decoded = line.decode("utf-8", errors="backslashreplace")
+                text.write(decoded)
+                text.flush()
+                emit(decoded)
+
+            if executor is not None:
+                rc = executor(job, execution_root, env, write)
+            else:
+                with subprocess.Popen(list(job.argv), cwd=str(execution_root), env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      shell=False, bufsize=0) as process:
+                    assert process.stdout is not None
+                    for line in process.stdout:
+                        write(line)
+                    rc = process.wait()
     except Exception as exc:
         error = "{}: {}".format(type(exc).__name__, exc)
         emit(error + "\n")

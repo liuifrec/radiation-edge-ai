@@ -13,6 +13,7 @@ from uuid import uuid4
 from .desktop_runtime import outside_repository, sha256
 from .hardware.deployment_catalogue import NASA, RESEARCH_EXAMPLES, SPOT, catalogue
 from .research_examples import example_path, prepare_example
+from .research_resident import WorkspaceSession
 from .research_kl720_review import compare_example, preflight_summary
 from .research_preferences import (
     checked_runtime_paths, load_preferences, preferences_path, remember_result,
@@ -36,6 +37,9 @@ class Workspace:
         self.busy = self.scanning = False
         self.inventory = self.result_dir = self.cancel_path = self.launcher = None
         self.figures = {}
+        self.session = WorkspaceSession()
+        self.keep_loaded = tk.BooleanVar(value=True)
+        self.session_text = tk.StringVar(value="KL720 released")
         root.title("Radiation Edge AI | Research workspace")
         root.geometry("1120x770")
         root.minsize(850, 620)
@@ -119,6 +123,14 @@ class Workspace:
             row=7, column=0, columnspan=2, sticky="ew", pady=5)
         self.scope_info = ttk.Label(run, wraplength=800, justify="left")
         self.scope_info.grid(row=8, column=0, columnspan=2, sticky="w", pady=12)
+        resident = ttk.Frame(run)
+        resident.grid(row=9, column=0, columnspan=2, sticky="w")
+        self.keep = ttk.Checkbutton(resident, text="Keep KL720 loaded", variable=self.keep_loaded,
+                                    command=self.selected)
+        self.keep.pack(side="left")
+        self.release = ttk.Button(resident, text="Release KL720", command=self.release_session)
+        self.release.pack(side="left", padx=8)
+        ttk.Label(resident, textvariable=self.session_text).pack(side="left")
         toolbar = ttk.Frame(results)
         toolbar.pack(fill="x")
         ttk.Button(toolbar, text="Open result folder…", command=self.pick_result).pack(side="left")
@@ -229,6 +241,11 @@ class Workspace:
             self.status.set(message)
             return False
 
+    def release_session(self):
+        self.session.close()
+        self.release.configure(state="disabled")
+        self.session_text.set("KL720 released")
+
     def selected(self, event=None):
         mode_changed = (event and event.widget == self.selectors[1]
                         and self.mode.get() != self._selection_mode)
@@ -278,6 +295,15 @@ class Workspace:
                           "independent NASA biological validation is not established.")
         self.scope.set(self.scope.get() + "\n\nResearch scope: " + scientific)
         physical_batch = not frozen and self.backend.get() == NPU
+        self.keep.configure(state="normal" if physical_batch and not self.busy else "disabled")
+        if not self.busy:
+            if not (physical_batch and self.keep_loaded.get() and self.session.model == self.current):
+                self.release_session()
+            elif self.session.active:
+                self.release.configure(state="normal")
+                self.session_text.set(f"Loaded {self.model.get()} | session {self.session.session_id[:8]}")
+        else:
+            self.release.configure(state="disabled")
         issues = research_usb_issues(self.inventory, self.current) if physical_batch and self.inventory else []
         ready = values and self.inventory and not self.busy and not issues
         self.demo.configure(state="disabled" if self.busy else "normal")
@@ -290,7 +316,7 @@ class Workspace:
         self.resume.configure(state="normal" if batch and self.inventory and not self.busy else "disabled")
         if physical_batch and self.inventory:
             self.scope_info.configure(text="\n".join(issues) if issues else
-                                      f"One KL720 upload per batch. Check inputs offline without using the device. "
+                                      f"Check inputs offline. Keep the same model loaded for successive runs. "
                                       f"Results go to {self.data / 'research_runs'}.")
         elif self.inventory and not frozen:
             self.scope_info.configure(text=f"Results will be saved under {self.data / 'research_runs'}.")
@@ -396,6 +422,7 @@ class Workspace:
     def scan(self):
         if self.busy or self.scanning:
             return
+        self.release_session()
         self.scanning = True
         self.refresh.configure(state="disabled")
         self.inventory = None
@@ -560,19 +587,23 @@ class Workspace:
             self.error(str(exc))
             return
         if job.hardware_requested:
-            prompt = f"Load {self.model.get()} on the KL720 and run the selected inputs?"
+            prompt = f"Run the selected inputs on the KL720 with {self.model.get()}?"
             if job.output:
                 prompt += f"\n\nSave results to {job.output}"
             if not messagebox.askyesno("Run physical inference", prompt, parent=self.root):
                 return
         self.busy = True
         self.job = job
-        self.cancel_path = signal if "--cancel-file" in job.argv else None
+        resident = self.keep_loaded.get() and self.mode.get() == RESEARCH and job.hardware_requested
+        self.cancel_path = signal if resident or "--cancel-file" in job.argv else None
+        self.cancel.configure(text="Stop KL720" if resident else "Stop after current image")
+        if resident:
+            self.session_text.set("Checking KL720 session...")
         self.cancel.configure(state="normal" if self.cancel_path else "disabled")
         if preflight:
             self.status.set("Checking KL720 inputs offline. No model upload or inference.")
         else:
-            self.status.set("Verifying inputs and loading " + self.model.get() if self.job.backend != ARCHIVE
+            self.status.set("Verifying inputs for " + self.model.get() if self.job.backend != ARCHIVE
                             else "Authenticating archived measurements")
         self.progress.set(0)
         self.refresh.configure(state="disabled")
@@ -584,7 +615,8 @@ class Workspace:
         self.note(subprocess_command(job.argv))
         def worker():
             try:
-                p = run_workflow(job, settings, self.repo, lambda s: self.events.put(("log", s)))
+                p = run_workflow(job, settings, self.repo, lambda s: self.events.put(("log", s)),
+                                 session=self.session if resident else None, cancel_file=signal)
                 self.events.put(("done", p))
             except Exception as exc:
                 self.events.put(("error", str(exc)))
@@ -596,7 +628,9 @@ class Workspace:
                 self.cancel_path.parent.mkdir(parents=True, exist_ok=True)
                 self.cancel_path.touch(exist_ok=False)
                 self.cancel.configure(state="disabled")
-                self.status.set("Stopping after this image. Completed measurements will be available for resume.")
+                self.status.set("Stopping at a safe boundary. An export in progress will finish."
+                                if self.job.hardware_requested else
+                                "Stopping after this image. Completed measurements will be available for resume.")
             except OSError as exc:
                 self.error(str(exc))
 
@@ -810,7 +844,9 @@ class Workspace:
                         self.review(self.result_dir, launcher=rec)
                     elif rec["exit_code"] == 130:
                         self.review(self.result_dir)
-                        self.status.set("Batch stopped. Select the same inputs and Resume CPU batch.")
+                        self.status.set("KL720 stopped and released. Start a new batch when ready."
+                                        if self.job.hardware_requested else
+                                        "Batch stopped. Select the same inputs and Resume CPU batch.")
                     else:
                         if self.job.hardware_requested and (self.result_dir / "receipt.json").is_file():
                             self.review(self.result_dir, launcher=rec)
@@ -829,13 +865,17 @@ class Workspace:
                         self.status.set(f"Run failed • {reason} • {self.result_dir}")
                 else:
                     self.error(value)
+        if not self.busy and self.session.model and not self.session.active:
+            self.release_session()
+            self.status.set("KL720 host exited. Check the device before starting a new run.")
         self.root.after(100, self.poll)
 
     def close(self):
         if self.busy:
-            self.status.set("A job is active. Stop the CPU batch or wait for the guarded runner to finish.")
+            self.status.set("A job is active. Use Stop when available or wait for the guarded runner to finish.")
         else:
             self.remember_current()
+            self.release_session()
             self.root.destroy()
 
 
@@ -854,18 +894,24 @@ def physical_timings(folder, receipt, *, launcher=None):
         if receipt.get("host_entry_utc"):
             entry = datetime.fromisoformat(receipt["host_entry_utc"])
             startup_ms = (entry - start).total_seconds() * 1000
-    timings = (("cold launch to host batch entry", startup_ms),
+    warm = worker.get("resident_reused")
+    timings = (("dispatch to resident host" if warm else "cold launch to host batch entry", startup_ms),
                ("PLUS import", worker.get("plus_import_ms")),
                ("device connection and check", worker.get("device_connect_and_identity_ms")),
                ("model upload", worker.get("load_ms")),
                ("USB send/receive for verified replies", sum(r["send_receive_ms"] for r in rows) if rows else None),
                ("DNAi reconstruction and export", receipt.get("dnai_export_ms")),
                ("host elapsed before final receipt", receipt.get("elapsed_host_to_files_ms")),
-               ("launch through process exit", launch_ms))
+               ("submission through export" if "session_id" in worker else "launch through process exit", launch_ms))
     observed = [f"{name} {value:,.1f} ms" for name, value in timings if value is not None]
+    if "session_id" in worker:
+        observed.append(f"session {worker['session_id'][:8]}, connections this batch {worker['device_connections']}")
+        observed.append(f"NEF {worker.get('nef_sha256', '')[:12]}, decoder {worker['decoder_sha256'][:12]}")
     cache = receipt.get("dnai_compilation_cache", {})
     if cache.get("enabled") and "hits" in cache and "misses" in cache:
         observed.append(f"DNAi compiled functions reused {cache['hits']}, compiled {cache['misses']}")
+        if "in_memory_signatures_before" in cache:
+            observed.append(f"DNAi signatures in memory at entry {cache['in_memory_signatures_before']}")
     loop = worker.get("resident_loop_ms")
     if worker.get("status") == "complete" and rows and loop and loop > 0:
         exchange_ms = sum(r["send_receive_ms"] for r in rows)

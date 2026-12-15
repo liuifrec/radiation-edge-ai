@@ -15,7 +15,7 @@ from PIL import Image
 from .audit_utils import sha256_file
 from .dna_fiber.field_record import EXPECTED_MODEL_SHA256
 from .dna_fiber.research_reference_cpu import GRAPH, SHAPE, checked
-from .hardware.deployment_catalogue import DNAI, NASA, RESNET16
+from .hardware.deployment_catalogue import DNAI, NASA, REFERENCES, RESNET16
 from .research_acquisition import prepare_burden
 from .research_batch import _exclusive, _json, _table
 from .research_manifest import META, load_acquisitions
@@ -152,14 +152,37 @@ def field_preview(row):
         return raw.copy()
 
 
-@lru_cache(maxsize=1)
+_RGB_MEAN = (.485, .456, .406)
+_RGB_STD = (.229, .224, .225)
+
+
+def _setup_contract():
+    from .dna_fiber import prepare_bie_validation_windows_512 as w
+
+    geometry = (w.EXPECTED_IMAGE, w.PIXEL_SIZE_UM, w.TILE, w.STRIDE, w.OVERLAP, w.CLARITY)
+    if geometry != ((1, 3, 1024, 1024), .26, 512, 256, .5, 1.):
+        raise ValueError("DNAi field geometry differs from the verified model")
+    return (DNAI, EXPECTED_MODEL_SHA256, REFERENCES[DNAI]["artifacts"]["nef"][1],
+            geometry, tuple(_DNAI_WRAPPERS.items()))
+
+
 def _rgb_transform():
     import albumentations as A
 
-    return A.Compose([
-        A.Normalize(mean=(.485, .456, .406), std=(.229, .224, .225)),
-        A.ToTensorV2(),
-    ])
+    return _cached_rgb_transform(_setup_contract(), _RGB_MEAN, _RGB_STD,
+                                 A.Compose, A.Normalize, A.ToTensorV2)
+
+
+@lru_cache(maxsize=1)
+def _cached_rgb_transform(_contract, mean, std, compose, normalize, to_tensor):
+    return compose([normalize(mean=mean, std=std), to_tensor()])
+
+
+def dnai_setup_counts():
+    return {name: {"hits": info.hits, "misses": info.misses} for name, info in (
+        ("rgb_transform", _cached_rgb_transform.cache_info()),
+        ("field_importance", _cached_field_importance.cache_info()),
+    )}
 
 
 def _field_tensor(path):
@@ -210,17 +233,23 @@ def field(row, cpu, base, *, save_probabilities=False):
     return dict(case, preprocessing_ms=pre_ms, neural_ms=sum(w["neural_ms"] for w in windows))
 
 
-@lru_cache(maxsize=1)
 def _field_importance():
+    from .dna_fiber.evaluate_bie_biological_fidelity_512 import SIGMA_SCALE, TILE
+
+    if (TILE, SIGMA_SCALE) != (512, .125):
+        raise ValueError("DNAi stitching geometry or sigma differs from the verified model")
+    return _cached_field_importance(_setup_contract(), TILE, SIGMA_SCALE, _GAUSSIAN_SHA256)
+
+
+@lru_cache(maxsize=1)
+def _cached_field_importance(_contract, tile, sigma_scale, expected_digest):
     """Reuse only the fixed window weights. Fall back on different CPU rounding."""
     import torch
 
-    from .dna_fiber.evaluate_bie_biological_fidelity_512 import SIGMA_SCALE, TILE
-
-    axis = torch.arange(TILE, dtype=torch.float32, device="cpu") - (TILE - 1) / 2
-    weights = torch.exp(axis.square() / (-2 * (TILE * SIGMA_SCALE) ** 2))
+    axis = torch.arange(tile, dtype=torch.float32, device="cpu") - (tile - 1) / 2
+    weights = torch.exp(axis.square() / (-2 * (tile * sigma_scale) ** 2))
     importance = (weights[:, None] * weights[None, :]).clamp_min_(1e-3).numpy()
-    if hashlib.sha256(importance).hexdigest() != _GAUSSIAN_SHA256:
+    if hashlib.sha256(importance).hexdigest() != expected_digest:
         return None
     importance.setflags(write=False)
     return importance

@@ -57,13 +57,14 @@ def export_fields(out, plan, physical, *, diagnostics=None):
 
     checked(processing_identity(DNAI) == plan["processing"], "DNAi processing changed after staging")
     started = perf_counter()
-    with compilation_cache(plan["processing"]) as cache:
-        try:
+    cache = None
+    try:
+        with compilation_cache(plan["processing"]) as cache:
             return _export_verified_fields(out, plan, physical, started)
-        finally:
-            if diagnostics is not None:
-                diagnostics.update(dnai_compilation_cache=cache,
-                                   dnai_export_ms=(perf_counter()-started)*1000)
+    finally:
+        if diagnostics is not None and cache is not None:
+            diagnostics.update(dnai_compilation_cache=cache,
+                               dnai_export_ms=(perf_counter()-started)*1000)
 
 
 def _export_verified_fields(out, plan, physical, started):
@@ -92,7 +93,8 @@ def _export_verified_fields(out, plan, physical, started):
             digest = _copy_received_logits(output, logits/name, captured["output_sha256"])
             windows.append({"index": w, "y": y, "x": x, "tensor_bytes_sha256": selected["tensor_bytes_sha256"],
                             "logits_file": "logits/"+name, "logits_sha256": digest,
-                            "inference_number": i, "raw_sha256": captured["raw"]["allocation"]["sha256"],
+                            "inference_number": physical.get("inference_start", 0) + i,
+                            "raw_sha256": captured["raw"]["allocation"]["sha256"],
                             **{k: captured[k] for k in ("send_receive_ms", "pack_and_stage_ms", "worker_host_ms")}})
         case = reconstruct_field(row, preview, case_dir, windows, save_probabilities=True)
         case.update(input=row, item_id=row["item_id"], overlay=case_dir.name+"/overlay.png",

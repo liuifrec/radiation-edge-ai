@@ -1,0 +1,269 @@
+"""One scientific host and one exclusive PLUS subprocess per active KL720 route."""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+from pathlib import Path
+from uuid import uuid4
+
+from .research_session_pipe import Link, check_receipt
+
+BATCH = "radiation_edge_ai.research_usb_batch"
+HOST = "radiation_edge_ai.research_resident"
+
+
+def _stdio(line):
+    sys.stdout.buffer.write(line)
+    sys.stdout.buffer.flush()
+
+
+def _stage(message):
+    print(json.dumps({"event": "kl720_stage", "message": message}), flush=True)
+
+
+def _identity(model, plan):
+    from .hardware.deployment_catalogue import DNAI, SPOT
+    from .research_assay_batch import processing_identity
+    from .audit_utils import sha256_file
+
+    root = Path(__file__).parent
+    modules = [
+        "research_usb_batch.py",
+        "research_assay_batch.py",
+        "research_batch.py",
+        "research_usb_worker.py",
+        "research_usb_session.py",
+        "research_resident.py",
+    ]
+    if model == DNAI:
+        modules += ["research_dnai_usb.py", "research_dnai_cache.py"]
+    if model == SPOT:
+        modules += ["hardware/spotiflow.py", "hardware/pretrained_infer.py"]
+    return (
+        model,
+        plan["nef_sha256"],
+        plan.get("processing")
+        if model == DNAI
+        else processing_identity(model)
+        if model != SPOT
+        else None,
+        tuple(sha256_file(root / name) for name in modules),
+    )
+
+
+class Transport:
+    """Keep a verified model until a change or failure. Never resend a request."""
+
+    def __init__(self):
+        self.link = self.identity = self.binding = None
+        self.next_number = 0
+
+    def close(self):
+        if self.link:
+            self.link.close()
+
+    def exchange(self, args, plan, digest, out):
+        from .research_session_proof import upload_verified
+
+        identity = _identity(args.model, plan)
+        if self.link is None:
+            self.identity = identity
+            command = [
+                str(args.plus_python),
+                "-B",
+                "-u",
+                "-m",
+                "radiation_edge_ai.research_usb_session",
+                "--data-root",
+                str(args.data_root),
+                "--model",
+                args.model,
+                "--execute",
+            ]
+            if args.port is not None:
+                command.extend(["--port", str(args.port)])
+            _stage("Initializing the KL720 runtime and checking device identity.")
+            self.command = command
+            self.link = Link(command)
+        elif self.identity != identity:
+            raise ValueError(
+                "The model or processing implementation changed. Start a fresh session."
+            )
+        else:
+            _stage("Checking the loaded KL720 model and preparing new requests.")
+        reply = self.link.request(
+            dict(
+                request_id=args.request_id,
+                model=args.model,
+                plan=str(out / "inputs/plan.json"),
+                plan_sha256=digest,
+                out=str(out / "transport"),
+                cancel_path=str(args.cancel_file),
+                serial_inputs=args.serial_inputs,
+            ),
+            _stdio,
+        )
+        if not reply.get("ok"):
+            if reply.get("cancelled"):
+                raise InterruptedError("KL720 batch stopped. No automatic retry.")
+            raise RuntimeError(reply.get("error") or "KL720 worker failed")
+        state = check_receipt(reply, out / "transport/receipt.json")
+        binding = tuple(
+            state[k]
+            for k in (
+                "session_id",
+                "load_request_id",
+                "decoder_sha256",
+                "model_id",
+                "version",
+                "nef_sha256",
+            )
+        )
+        if (
+            not upload_verified(state)
+            or state["inference_start"] != self.next_number
+            or self.binding is not None
+            and self.binding != binding
+        ):
+            raise ValueError("Resident model identity or reply numbering changed")
+        self.binding = binding
+        self.next_number += len(plan["rows"])
+        return state
+
+
+def _serve():
+    from .research_usb_batch import arguments, run
+    from .audit_utils import sha256_file
+
+    transport = Transport()
+    selected = None
+    try:
+        while True:
+            line = sys.stdin.readline(65537)
+            if not line:
+                break
+            if len(line) > 65536 or not line.endswith("\n"):
+                raise ValueError("Invalid workspace request frame")
+            message = json.loads(line)
+            token = message["request_id"]
+            result = dict(event="result", request_id=token, ok=False)
+            try:
+                args = arguments(message["args"])
+                root = args.data_root.resolve(strict=True)
+                args.request_id = token
+                args.cancel_file = Path(message["cancel_path"]).resolve()
+                route = args.model, root, args.port, args.plus_python.resolve(strict=True)
+                if (
+                    not args.execute
+                    or root not in args.cancel_file.parents
+                    or selected is not None
+                    and route != selected
+                ):
+                    raise ValueError("Unexpected resident workflow or route change")
+                selected = route
+                run(args, transport=transport)
+                receipt = args.out / "receipt.json"
+                result.update(ok=True, receipt=str(receipt), receipt_sha256=sha256_file(receipt))
+            except Exception as exc:
+                result.update(error=str(exc), cancelled=isinstance(exc, InterruptedError))
+            print(json.dumps(result), flush=True)
+            if not result["ok"]:
+                break
+    finally:
+        transport.close()
+
+
+class WorkspaceSession:
+    """Lazy desktop-owned session. Calls must be made on the workspace job thread."""
+
+    def __init__(self):
+        self._link = None
+        self._key = None
+        self._access = threading.Lock()
+        self.model = None
+        self.session_id = None
+
+    @property
+    def active(self):
+        return self._link is not None and self._link.alive
+
+    def _retire(self):
+        if self._link is not None:
+            self._link.close()
+        self._link = self._key = self.model = self.session_id = None
+
+    def close(self):
+        if not self._access.acquire(blocking=False):
+            raise RuntimeError("Stop the current job before releasing the KL720")
+        try:
+            self._retire()
+        finally:
+            self._access.release()
+
+    def _start(self, job, repo, env):
+        return Link([job.argv[0], "-B", "-u", "-m", HOST], cwd=repo, env=env)
+
+    def execute(self, job, repo, env, write, cancel_file):
+        if cancel_file is None:
+            cancel_file = Path(job.output).parent / (".cancel_" + uuid4().hex)
+        if (
+            job.argv[1:5] != ("-B", "-u", "-m", BATCH)
+            or not job.hardware_requested
+            or "--execute" not in job.argv
+            or job.action != "research-workflow"
+        ):
+            raise ValueError("A resident session requires an explicit physical research batch")
+        if not self._access.acquire(blocking=False):
+            raise RuntimeError("The KL720 workspace already has an active batch")
+        try:
+            args = job.argv[5:]
+
+            def option(name):
+                return args[args.index(name) + 1] if name in args else None
+
+            key = (
+                repo,
+                job.argv[0],
+                job.assay_id,
+                option("--data-root"),
+                option("--plus-python"),
+                option("--port"),
+            )
+            if self._key != key:
+                self._retire()
+            if self._link is None:
+                write(b'{"event":"kl720_stage","message":"Starting the scientific host."}\n')
+                self._link = self._start(job, repo, env)
+                self._key = key
+            token = uuid4().hex
+            reply = self._link.request(
+                dict(request_id=token, args=args, cancel_path=str(cancel_file)), write
+            )
+            if not reply.get("ok"):
+                self._retire()
+                if reply.get("cancelled"):
+                    return 130
+                raise RuntimeError(reply.get("error") or "Scientific host failed")
+            state = check_receipt(reply, Path(job.output) / "receipt.json")
+            if (
+                state["model"] != job.assay_id
+                or state["status"] != "complete"
+                or not state["physical_execution"]
+                or state["backend"] != "kl720"
+                or self.session_id is not None
+                and state["session_id"] != self.session_id
+            ):
+                raise ValueError("Invalid resident host response")
+            self.model, self.session_id = job.assay_id, state["session_id"]
+            return 0
+        except BaseException:
+            self._retire()
+            raise
+        finally:
+            self._access.release()
+
+
+if __name__ == "__main__":
+    _serve()
