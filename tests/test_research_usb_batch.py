@@ -239,7 +239,7 @@ def test_failure_disconnects_and_persists_receipt(monkeypatch,tmp_path):
           connect_devices=lambda **kwargs:group, set_timeout=lambda **kwargs:None,
           get_system_info=lambda *args:NS(get_member_variable_dict=lambda:system),disconnect_devices=closed.append))
     monkeypatch.setitem(sys.modules,"kp",kp)
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise ValueError("injected inference failure")
     monkeypatch.setattr(w,"resident",fail)
     args=NS(out=tmp_path/"attempt", data_root=tmp_path, plan=plan,plan_sha256="fixture",
@@ -248,3 +248,60 @@ def test_failure_disconnects_and_persists_receipt(monkeypatch,tmp_path):
         w.run(args)
     receipt=json.loads((args.out/"receipt.json").read_bytes())
     assert closed == [group] and receipt["status"]=="failed" and "injected" in receipt["error"]
+
+@pytest.mark.parametrize("model", [w.NASA, w.DNAI])
+def test_resident_packet_matches_registered_packer_including_ties_and_clipping(model):
+    kp = Simulator(model)
+    node, = kp.model.input_nodes
+    radix, scale = w.usb.kl720_quantization(node)
+    factor = 2**radix * scale
+    values = np.array([-800., -128.5, -127.5, -1.5, -.5, 0., .5, 1.5, 126.5, 127.5, 800.], np.float32)
+    x = np.resize(values / np.float32(factor), w.INPUT_SHAPES[model])
+    expected, _ = w.usb.pack_kl720_input(kp, node, x)
+    assert w._pack_three_channels(x, factor) == expected
+
+
+@pytest.mark.parametrize("prefetch", [False, True])
+def test_lookahead_keeps_sdk_on_caller_and_stops_on_changed_next_tensor(tmp_path, monkeypatch, prefetch):
+    import threading
+
+    owner = threading.get_ident()
+    kp = Simulator(w.NASA)
+    order = []
+    for method in ("generic_data_inference_send", "generic_data_inference_receive"):
+        call = getattr(kp.inference, method)
+
+        def observed(*args, call=call, method=method):
+            assert threading.get_ident() == owner
+            order.append(method)
+            return call(*args)
+
+        monkeypatch.setattr(kp.inference, method, observed)
+    monkeypatch.setattr(w.usb, "record_raw_receive", lambda received, path, index: {"header": received.header})
+    image = tmp_path / "image.npy"
+    np.save(image, np.zeros(w.INPUT_SHAPES[w.NASA], np.float32))
+    row = {"item_id": "one", "tensor": image.name, "tensor_sha256": w.sha256_file(image)}
+    plan = {"model": w.NASA, "rows": [row, {**row, "item_id": "two", "tensor_sha256": "0"*64}]}
+    state = {"rows": []}
+    with pytest.raises(ValueError, match="SHA256"):
+        w.resident(kp, object(), b"nef", plan, tmp_path, tmp_path, state, prefetch=prefetch)
+    assert len(kp.loads) == 1 and kp.sends == [0] and len(state["rows"]) == 1
+    assert order == ["generic_data_inference_send", "generic_data_inference_receive"]
+    assert state["resident_loop_ms"] >= state["rows"][0]["send_receive_ms"]
+    assert state["input_lookahead"] == int(prefetch)
+    assert ("input_stage_service_ms" in state["rows"][0]) == prefetch
+
+
+def test_failed_raw_write_blocks_next_send_even_if_input_ready(tmp_path, monkeypatch):
+    kp = Simulator(w.RESNET16)
+    image = tmp_path / "image.npy"
+    np.save(image, np.zeros(w.INPUT_SHAPES[w.RESNET16], np.float32))
+    row = {"item_id": "id", "tensor": image.name, "tensor_sha256": w.sha256_file(image)}
+
+    def fail(*args):
+        raise OSError("raw write error")
+
+    monkeypatch.setattr(w.usb, "record_raw_receive", fail)
+    with pytest.raises(OSError, match="raw write error"):
+        w.resident(kp, object(), b"nef", {"model": w.RESNET16, "rows": [row, row]}, tmp_path, tmp_path, {"rows": []})
+    assert kp.sends == [0]

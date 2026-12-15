@@ -139,6 +139,8 @@ def run(args):
                    "--plan-sha256",state["plan_sha256"],"--out",str(out/"transport")]
         if args.execute:
             command.append("--execute")
+        if getattr(args, "serial_inputs", False):
+            command.append("--serial-inputs")
         if args.port is not None:
             command += ["--port",str(args.port)]
         state["command"]=command
@@ -184,6 +186,7 @@ def main():
     for key in ("input","out","data-root","plus-python"):
         p.add_argument("--"+key,type=Path,required=True)
     p.add_argument("--port",type=int)
+    p.add_argument("--serial-inputs",action="store_true",help="Disable host lookahead for a control run")
     p.add_argument("--execute",action="store_true",help="Submit the sealed research batch to physical USB")
     run(p.parse_args())
 

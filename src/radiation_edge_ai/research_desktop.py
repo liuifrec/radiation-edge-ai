@@ -862,6 +862,13 @@ def physical_timings(folder, receipt, *, launcher=None):
                ("host elapsed before final receipt", receipt.get("elapsed_host_to_files_ms")),
                ("launch through process exit", launch_ms))
     observed = [f"{name} {value:,.1f} ms" for name, value in timings if value is not None]
+    loop = worker.get("resident_loop_ms")
+    if worker.get("status") == "complete" and rows and loop and loop > 0:
+        exchange_ms = sum(r["send_receive_ms"] for r in rows)
+        if 0 <= exchange_ms <= loop:
+            observed.append(f"resident loop {loop:,.1f} ms ({100*exchange_ms/loop:.1f}% in USB exchange)")
+            if worker.get("input_lookahead") == 1:
+                observed.append("one input prepared ahead")
     sent = f"submitted {submitted}" if submitted is not None else "submission count unrecorded"
     return " • ".join(["KL720", f"model uploads {worker['model_uploads']}", sent,
                        f"verified replies {len(rows)}", *observed])

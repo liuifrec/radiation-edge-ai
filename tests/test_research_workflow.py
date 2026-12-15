@@ -208,3 +208,21 @@ def test_nasa_research_inputs_enforce_frozen_tensor_contract(tmp_path, monkeypat
         np.save(tmp_path / "crop.npy", broken)
         with pytest.raises(ValueError, match="normalized float32"):
             w.validate_burden_inputs(source)
+
+
+def test_exchange_share_is_scoped_to_complete_resident_interval(tmp_path):
+    worker = {"status": "complete", "model_uploads": 1, "submitted": 2, "input_lookahead": 1,
+              "rows": [{"send_receive_ms": 3}, {"send_receive_ms": 4}], "resident_loop_ms": 20}
+    folder = tmp_path / "transport"
+    folder.mkdir()
+    path = folder / "receipt.json"
+
+    def report():
+        path.write_text(json.dumps(worker))
+        return physical_timings(tmp_path, {"transport_receipt_sha256": w.sha256(path)})
+
+    assert "35.0% in USB exchange" in report() and "one input prepared ahead" in report()
+    worker["status"] = "failed"
+    assert "in USB exchange" not in report()
+    worker.update(status="complete", resident_loop_ms=0)
+    assert "in USB exchange" not in report()
