@@ -41,6 +41,12 @@ Choose a CPU backend explicitly for a CPU batch. **Stop after current image** pr
 
 Each pipeline remembers its input location, input mode and selected backend between sessions. Restoring these selections does not start inference. **Measurements → Recent results → Open selected** reopens one of the ten most recent result directories. **Settings** can save paths to existing NASA, DNAi, Spotiflow and Kneron PLUS Python interpreters. Select **Save and refresh** after changing them. A missing explicitly configured interpreter is reported rather than replaced with another runtime. Preferences and recent-result locations are stored under the selected data root in `config/research_workspace.json`; numerical model settings and assay receipts remain separate.
 
+### Keep one model loaded for a batch
+
+Choose **Research inputs** and **KL720 USB**. Put inputs for one pipeline in the same supported manifest or folder and launch one job. Each job uploads the selected NEF once. With multiple tensors, the worker can prepare one ahead while the device handles the preceding request. A single DNAi field contains nine windows.
+
+When the worker reports a complete batch, the viewer shows the time from model load completion through the final evidence write and the share spent in USB exchange. This fraction includes transfers. It does not measure chip occupancy. For a serial control use `--serial-inputs` on the research USB batch command. [Measurements, scope and offline verification](KL720_RESIDENT_BATCH_20261215.md)
+
 ## Capability matrix
 
 | Pipeline | Frozen reference and physical scope | New research inputs | Measurements and scientific scope |

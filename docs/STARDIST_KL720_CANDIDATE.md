@@ -143,7 +143,7 @@ $intervention = "$campaign\stardist_clean12_stem_intervention.json"
 & $py -B scripts/analysis/check_stardist_range_pilot.py descriptor "$graphDir\optimized.onnx" $cleanInputs "$cleanGeneration\stardist_fixed_repeat.bie" $baselineMetadata "$config\config.json" $generation "$campaign\stardist_stem_range_descriptor_new.json"
 ```
 
-The next backend test uses a synthetic two-convolution graph with one named four-channel ReLU. Compare the emitted codebooks of an unconstrained control and a single configuration requesting four distinct radices. The FP32 fixture passed an analytical CPU test. The synthetic vendor comparison is pending. It uses one CPU, 3 GiB and an eight-minute limit. Run from the source checkout, with a new folder on the campaign drive.
+The synthetic two-convolution test uses one named four-channel ReLU, one CPU, 3 GiB and an eight-minute limit. Run it from the checkout in a fresh folder. The following section gives the results and the second encoding.
 
 ```powershell
 $probe = (Resolve-Path scripts/analysis/probe_kl720_named_range.py).Path
@@ -151,3 +151,57 @@ $synthetic = New-Item -ItemType Directory "$campaign\synthetic_named_range_new"
 $image = 'sha256:2207d99c9f78deef90647a3da3047ec3f7942ec689385a586fee476f77e89041'
 docker run --rm --pull never --network none --cpus 1 --memory 3g --memory-swap 3g -v "${probe}:/probe.py:ro" -v "$($synthetic.FullName):/evidence" -w /tmp --entrypoint /usr/bin/timeout $image -k 10 480 /workspace/miniconda/bin/python -B /probe.py /evidence/results
 ```
+
+### Training-only channel alignment on 15 December 2026
+
+The two synthetic requests asked for the same effective factors of 128, 64, 32 and 16. The backend emitted 16 for all four channels with distinct requested radices, and 128 for all four with a common radix and distinct requested scales. This result concerns these two encodings on the pinned toolchain. The fixture uses explicit ONNX Constant producers and inferred feature shapes. Its FP32 output equals 0.25 × ReLU(input). The early fixture attempts stopped inside vendor graph inspection before producing interpretable constraints. To run the second form use a fresh evidence directory and append `--shared-radix` to the synthetic command above.
+
+**[V4](STARDIST_STEM_EQUALIZE_V4.json)** scaled down 15 first-convolution channels by two and four by four, leaving 13 unchanged. The next convolution applied the exact inverse. The resulting FP32 graph passed full-neural placement. Clean12 default INT8 PTQ retained the external interfaces and local arithmetic scope. Recalibration moved the first-ReLU radix to 10. Projecting the clean inputs through the FP32 graph gave 13,535 activations above the emitted signed range out of 39,321,600, spanning 22 of 32 channels and all 12 fields. The maximum exceeded its limit by a factor of 3.03. These are comparisons with descriptor limits, not observed BIE saturation counts. The range check rejected v4 before BIE inference.
+
+**Shared-step sensitivity** asked whether realigning the channels could make a common grid useful. On only the 12 clean training fields, the smallest power-of-two step covering the largest projected peak was 1/128. Each nonzero channel used the largest power-of-two gain that kept its peak within 127 steps. The [offline probe](../scripts/analysis/stardist_shared_step.py) rounded that one feature to nearest even and removed the gain before feeding the unchanged FP32 suffix. The unmodified graph cut gave bit-identical heads. Against unprojected source FP32, the intervention met all seven field and two pooled limits. It preserved 219 predicted and 219 reference nuclei with 218 matches at IoU ≥ 0.5. The lowest field Dice was 0.9696. This sensitivity test omits weight quantization and the rest of the fixed-point arithmetic.
+
+**[V5](STARDIST_ALIGNED_V5.json)** applied the exact same gains to the first convolution and inverted them on the sole consuming convolution. It requested radix 7 and scale 1 for each of the 32 channels through the pinned low-level flow. Both v4 and v5 gave byte-identical heads on the clean and projected training tensors and identical training labels on the original inputs. Each separately passed the 16-field native FP32 requirements, with zero differing head words or label pixels and all 250 instances matched against the optimized ancestor. Neither calibrated on these 16 readout fields.
+
+V5 achieved full neural placement, a distinct INT8 BIE, unchanged external I/O, no unexpected descriptor changes and the exact requested grid on all 32 channels. All training maxima were within range. The training BIE screen therefore proceeded using only the 12 approved inputs.
+
+**Decision — reject before the 16-field BIE readout.** The simulator completed all 12 training inputs. Six met every field limit. The frozen [v1 thresholds](STARDIST_ENGINEERING_V1.json) compare the deployed outputs with the unprojected FP32 parent for this training screen. No NEF was built and no StarDist artifact reached the device.
+
+| Training measure | Worst field | Required | Fields meeting limit |
+| --- | ---: | ---: | ---: |
+| Mean absolute probability error | 0.00267 | ≤ 0.02 | 12/12 |
+| Maximum absolute probability error | 0.59187 | ≤ 0.20 | 8/12 |
+| Mean absolute radial error, px | 0.18159 | ≤ 0.50 | 12/12 |
+| 95th percentile absolute radial error, px | 0.48822 | ≤ 2.00 | 12/12 |
+| Absolute count difference, nuclei | 2 | ≤ 1 | 10/12 |
+| Foreground Dice | 0.95774 | ≥ 0.95 | 12/12 |
+| Relative mean area change | 13.15% | ≤ 5% | 8/12 |
+
+The BIE predicted 211 nuclei against 219 FP32, with 208 matches at IoU ≥ 0.5. Pooled count error was 3.65% (maximum 2%) and F1 was 0.96744 (minimum 0.98). Rechecking every saved head and recomputing all scores reproduced the decision. The training receipt SHA-256 is `45252cb8cbb2ad8752de716196a3da140e4d6b06c583ffccbf551e18404cfe9c`.
+
+An exploratory replay substituted each FP32 head in turn before the unchanged host decoder. BIE probabilities with FP32 rays gave 214 nuclei and 213 matches. FP32 probabilities with BIE rays gave 212 nuclei and 210 matches. Both count errors still exceeded 2%. The replay cannot assign the source of the errors to a single layer. A next experiment would compare captured v5 features with the aligned FP32 graph on the same four historical training witnesses, first at the stem and then at the last shared feature before the two heads. Check whether injecting each captured feature into the corresponding FP32 suffix reproduces the count and area losses before selecting any further precision change.
+
+### Local evidence and offline replay
+
+All v4 and v5 model files, input arrays, vendor logs and field results remain outside Git. The four accepted application routes are unchanged. The pinned identities below tie each measurement to its graph and checks.
+
+| Artifact | V4 SHA-256 | V5 SHA-256 |
+| --- | --- | --- |
+| Optimized graph | `9380dd361e601e6631818290642beaa1257f4868e01f59cfd46ab6777b5a41a7` | `c534960175c069c9f3c32716df6b9e0749277bdfea1ea031c500a9ecd22b2dd2` |
+| BIE | `578036e7773fc09addccffd79b9dab0910798396c9c422c70188b3f0551aa9e3` | `b75dc86c8b8eeff6f15902511d36dbfd23e8109ac2bab8cb6b6a428c1733862f` |
+| Descriptor receipt | `43efbab049d2b450130cab39e11b7856ec982c2eba03cd697d1116239068af62` | `9b5a140af525648d5e7553f9225e950498ae8f731a9aed67aa8751faa4dd55be` |
+
+Replay the descriptor checks in the original worktree using the existing archives. Each command requires a fresh output path. The expected v4 exit is 1 with only `all_peaks_in_range` false. V5 should exit 0. These checks use the archived vendor metadata and training FP32 graph taps without calling the simulator or hardware. Generation receipts bind the paths and executed code. New runs have new identities and require their own review.
+
+```powershell
+$data = 'D:\radiation-edge-ai-data'
+$campaign = "$data\scratch\installed_kl720_campaign_20261202_r01"
+$probeRoot = "$data\scratch\kl720_resident_20261215"
+$release = "$data\scratch\mission_platform_v2\mnfinder"
+$py = "$release\env\Scripts\python.exe"
+$env:PYTHONPATH = (Resolve-Path src).Path + ";" + "$release\star-deps"
+$tag = [guid]::NewGuid().ToString('N')
+& $py -B scripts/analysis/check_stardist_equalize.py $campaign $probeRoot "$probeRoot\v4-$tag.json"
+& $py -B scripts/analysis/check_stardist_aligned.py $campaign $probeRoot "$probeRoot\v5-$tag.json"
+```
+
+The training-only intervention is in `shared-step.json`. The respective `stem-v4` and `stem-v5` folders contain graph and training receipts. Sibling folders ending in `-place`, `-fp32` and `-bie` hold placement, native panel comparisons and generated models. The full training simulator result is `stem-v5-training/training.json`. These diagnostics evaluate conversion fidelity and support no new biological claim.
