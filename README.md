@@ -15,7 +15,7 @@ locally without CUDA or cloud inference.
 
 On a configured workstation, double-click [Start-KL720-Workspace.cmd](Start-KL720-Workspace.cmd) to launch this checkout.
 Select **NASA R1 v2** and **Use KL720 example** to load a registered FITC/DAPI nucleus.
-**Check KL720 inputs** verifies preparation offline. **Run on KL720** asks for confirmation, then loads the model once for the batch.
+**Check KL720 inputs** verifies preparation offline. **Run on KL720** asks for confirmation. In the development workspace, leave **Keep KL720 loaded** checked to submit more images to the same model. Choose **Release KL720** to free the device. See [successive batch measurements](docs/KL720_SUCCESSIVE_RUNS_20261215.md).
 In **Measurements**, inspect the overlay, upload count and verified replies. For the named example, the viewer also compares the result with a saved physical run when that reference is available.
 [How to read the device evidence](docs/RESEARCH_WORKSPACE.md#read-the-kl720-result)
 
