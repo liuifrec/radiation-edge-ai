@@ -12,6 +12,118 @@ from radiation_edge_ai.research_session_pipe import Link, check_receipt
 from radiation_edge_ai.research_session_proof import upload_verified
 
 
+
+@pytest.mark.parametrize("case", ["rotation", "environment", "late_stop"])
+def test_boundary_releases_after_verified_result(tmp_path, monkeypatch, case):
+    from radiation_edge_ai import research_resident as resident
+
+    monkeypatch.setattr(resident, "MAX_SUBMISSIONS", 2)
+    job = SimpleNamespace(
+        argv=("py", "-B", "-u", "-m", BATCH, "--execute"),
+        output=tmp_path, action="research-workflow", hardware_requested=True, assay_id="first",
+    )
+    session, children = WorkspaceSession(), []
+    cancel = tmp_path / "stop"
+    path = tmp_path / "receipt.json"
+
+    class Child:
+        alive = True
+
+        def close(self):
+            self.alive = False
+
+        def request(self, message, emit):
+            data = dict(
+                model=job.assay_id, backend="kl720", status="complete", physical_execution=True,
+                session_id=str(len(children)), request_id=message["request_id"],
+            )
+            path.write_text(json.dumps(data))
+            if case == "late_stop":
+                cancel.touch()
+            return dict(
+                ok=True, receipt=str(path), request_id=message["request_id"],
+                receipt_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            )
+
+    def spawn(*args):
+        assert not any(link.alive for link in children)
+        children.append(Child())
+        return children[-1]
+
+    monkeypatch.setattr(session, "_start", spawn)
+    env = {"NUMBA_NUM_THREADS": "2"}
+
+    def run():
+        assert session.execute(job, tmp_path, env, lambda line: None, cancel) == 0
+        assert json.loads(path.read_bytes())["status"] == "complete"
+
+    run()
+    if case == "environment":
+        env["NUMBA_NUM_THREADS"] = "4"
+    elif case == "rotation":
+        assert session.active
+        run()
+    if case != "environment":
+        assert not session.active
+    cancel.unlink(missing_ok=True)
+    run()
+    assert len(children) == 2 and not children[0].alive
+    session.close()
+
+
+def test_spot_processing_and_geometry_invalidate_before_send(tmp_path, monkeypatch):
+    from radiation_edge_ai import research_resident as resident
+    from radiation_edge_ai import research_usb_batch as batch
+    from radiation_edge_ai import research_usb_worker as worker
+    import importlib.metadata
+
+    monkeypatch.setattr(importlib.metadata, "version", lambda _: "1")
+    monkeypatch.setattr(batch, "spot_threshold", lambda root: 0.42)
+    plan = {"nef_sha256": "a" * 64}
+    args = SimpleNamespace(model=batch.SPOT, data_root=tmp_path)
+    transport = resident.Transport()
+    transport.link = object()  # no exchange may be attempted
+    transport.identity = resident._identity(args.model, plan, tmp_path)
+    for attr, key, replacement in (
+        (batch, "spot_threshold", lambda root: 0.43),
+        (importlib.metadata, "version", lambda name: "2" if name == "spotiflow" else "1"),
+        (worker, "INPUT_SHAPES", {batch.SPOT: (1, 1, 256, 256)}),
+    ):
+        with monkeypatch.context() as patch:
+            patch.setattr(attr, key, replacement)
+            with pytest.raises(ValueError, match="processing"):
+                transport.exchange(args, plan, "digest", tmp_path)
+
+
+def test_failed_batch_reports_real_resident_command(tmp_path, monkeypatch):
+    from radiation_edge_ai import research_usb_batch as batch
+
+    from pathlib import Path
+
+    out = tmp_path / "result"
+    args = SimpleNamespace(
+        input=tmp_path / "source", out=out, data_root=tmp_path, model=batch.NASA,
+        request_id="x", cancel_file=tmp_path / "stop", plus_python=Path(sys.executable),
+        execute=True, port=None,
+    )
+    args.input.touch()
+
+    def prepare(model, source, stage, root):
+        (stage / "plan.json").write_text("{}")
+        return {"nef_sha256": "hash", "rows": [{}]}
+
+    class Failure:
+        command = ["python", "-m", "radiation_edge_ai.research_usb_session"]
+
+        def exchange(self, *args):
+            raise RuntimeError("disconnected")
+
+    monkeypatch.setattr(batch, "prepare", prepare)
+    with pytest.raises(RuntimeError, match="disconnected"):
+        batch.run(args, transport=Failure())
+    assert json.loads((out / "receipt.json").read_bytes())["command"] == Failure.command
+
+
 def test_wrong_terminal_retires_child():
     code = (
         "import json;input();print(json.dumps(dict(event='result',request_id='other')),flush=True)"

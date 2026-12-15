@@ -12,6 +12,8 @@ from .research_session_pipe import Link, check_receipt
 
 BATCH = "radiation_edge_ai.research_usb_batch"
 HOST = "radiation_edge_ai.research_resident"
+# Rotate whole processes, never evict individual request IDs from a live session.
+MAX_SUBMISSIONS = 32
 
 
 def _stdio(line):
@@ -23,9 +25,10 @@ def _stage(message):
     print(json.dumps({"event": "kl720_stage", "message": message}), flush=True)
 
 
-def _identity(model, plan):
+def _identity(model, plan, data_root):
     from .hardware.deployment_catalogue import DNAI, SPOT
     from .research_assay_batch import processing_identity
+    from .research_usb_worker import INPUT_SHAPES, FIELD_OFFSETS
     from .audit_utils import sha256_file
 
     root = Path(__file__).parent
@@ -35,20 +38,36 @@ def _identity(model, plan):
         "research_batch.py",
         "research_usb_worker.py",
         "research_usb_session.py",
+        "research_manifest.py",
+        "hardware/deployment_catalogue.py",
         "research_resident.py",
     ]
     if model == DNAI:
         modules += ["research_dnai_usb.py", "research_dnai_cache.py"]
-    if model == SPOT:
-        modules += ["hardware/spotiflow.py", "hardware/pretrained_infer.py"]
+        processing = plan["processing"]
+    elif model == SPOT:
+        from importlib.metadata import version
+        from .research_usb_batch import spot_threshold
+
+        modules += [
+            "hardware/spotiflow.py", "hardware/pretrained_infer.py",
+            "hardware/pretrained_models.py", "hardware/pretrained_models.json",
+        ]
+        processing = {
+            "threshold": spot_threshold(data_root),
+            "versions": {
+                k: version(k)
+                for k in ("numpy", "Pillow", "spotiflow", "torch", "scipy", "tifffile", "PyYAML")
+            },
+        }
+    else:
+        processing = processing_identity(model)
     return (
         model,
         plan["nef_sha256"],
-        plan.get("processing")
-        if model == DNAI
-        else processing_identity(model)
-        if model != SPOT
-        else None,
+        processing,
+        INPUT_SHAPES[model],
+        tuple(FIELD_OFFSETS) if model == DNAI else None,
         tuple(sha256_file(root / name) for name in modules),
     )
 
@@ -67,7 +86,7 @@ class Transport:
     def exchange(self, args, plan, digest, out):
         from .research_session_proof import upload_verified
 
-        identity = _identity(args.model, plan)
+        identity = _identity(args.model, plan, args.data_root)
         if self.link is None:
             self.identity = identity
             command = [
@@ -129,6 +148,8 @@ class Transport:
         ):
             raise ValueError("Resident model identity or reply numbering changed")
         self.binding = binding
+        if identity != _identity(args.model, plan, args.data_root):
+            raise ValueError("Processing configuration changed during KL720 execution")
         self.next_number += len(plan["rows"])
         return state
 
@@ -184,6 +205,7 @@ class WorkspaceSession:
         self._access = threading.Lock()
         self.model = None
         self.session_id = None
+        self.submissions = 0
 
     @property
     def active(self):
@@ -193,6 +215,7 @@ class WorkspaceSession:
         if self._link is not None:
             self._link.close()
         self._link = self._key = self.model = self.session_id = None
+        self.submissions = 0
 
     def close(self):
         if not self._access.acquire(blocking=False):
@@ -230,6 +253,15 @@ class WorkspaceSession:
                 option("--data-root"),
                 option("--plus-python"),
                 option("--port"),
+                # The child inherits this snapshot only once. Do not keep stale
+                # interpreter, compiler, thread or processing settings.
+                tuple(sorted(
+                    (k, v) for k, v in env.items()
+                    if k.upper().startswith((
+                        "RADEDGE_", "PYTHON", "NUMBA_", "OMP_", "MKL_", "OPENBLAS_",
+                        "CUDA_", "TORCH_", "LOCALAPPDATA", "PATH",
+                    ))
+                )),
             )
             if self._key != key:
                 self._retire()
@@ -257,6 +289,11 @@ class WorkspaceSession:
             ):
                 raise ValueError("Invalid resident host response")
             self.model, self.session_id = job.assay_id, state["session_id"]
+            self.submissions += 1
+            # A late Stop during export keeps the verified files, but releases
+            # the device just like an earlier cancellation. Never retry.
+            if cancel_file.exists() or self.submissions >= MAX_SUBMISSIONS:
+                self._retire()
             return 0
         except BaseException:
             self._retire()

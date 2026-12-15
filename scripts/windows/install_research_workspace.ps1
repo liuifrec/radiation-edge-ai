@@ -7,6 +7,7 @@ param(
     [string]$Wheelhouse,
     [string]$SourceRoot,
     [switch]$ReuseExisting,
+    [switch]$RequireExisting,
     [switch]$Repair
 )
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,11 @@ $dest = Join-Path $external 'envs\research-workspace'
 $hostPython = Join-Path $dest 'Scripts\python.exe'
 $marker = Join-Path $dest 'radedge-workspace.txt'
 $managedText = 'Radiation Edge AI research workspace'
+if ($RequireExisting -and (
+    -not $ReuseExisting -or $Repair -or $WithSpotiflow -or
+    -not (Test-Path -LiteralPath $hostPython -PathType Leaf))) {
+    throw 'A candidate requires the current managed GUI environment. No changes made.'
+}
 $pipSource = @()
 if ($Wheelhouse) {
     $localWheels = (Resolve-Path -LiteralPath $Wheelhouse).Path
@@ -88,6 +94,7 @@ try {
     if ($healthy) {
         Write-Output "Using the verified GUI environment: $hostPython"
     } else {
+        if ($RequireExisting) { throw 'GUI import or pip check failed. Candidate setup cannot repair the shared runtime.' }
         & $hostPython -m pip install @pipSource ($repo + '[analysis]')
         if ($LASTEXITCODE -ne 0) {
             throw 'GUI dependency installation failed. Resolve the pip error and rerun setup; use -Wheelhouse for offline installation.'

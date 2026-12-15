@@ -148,7 +148,7 @@ def test_cancel_between_exchanges_then_start_new_session(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "change", ["device", "header", "plan", "nef", "tensor", "decoder", "output"]
+    "change", ["device", "header", "plan", "nef", "tensor", "decoder", "runtime", "output"]
 )
 def test_failed_warm_request_invalidates_owner_without_retry(monkeypatch, tmp_path, change):
     sdk = setup_device(monkeypatch, tmp_path)
@@ -165,6 +165,8 @@ def test_failed_warm_request_invalidates_owner_without_retry(monkeypatch, tmp_pa
         (tmp_path / "fixture.nef").write_bytes(b"different")
     elif change == "tensor":
         Path(future["plan"]).with_name("input-00001.npy").write_bytes(b"changed")
+    elif change == "runtime":
+        monkeypatch.setattr(w, "runtime_identity", lambda *a: ("changed", 1, sdk.smoke, 1234, "test"))
     elif change == "decoder":
         monkeypatch.setattr(session, "decoder_files", dict)
 

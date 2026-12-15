@@ -13,10 +13,10 @@ from uuid import uuid4
 from .desktop_runtime import outside_repository, sha256
 from .hardware.deployment_catalogue import NASA, RESEARCH_EXAMPLES, SPOT, catalogue
 from .research_examples import example_path, prepare_example
-from .research_resident import WorkspaceSession
+from .research_resident import MAX_SUBMISSIONS, WorkspaceSession
 from .research_kl720_review import compare_example, preflight_summary
 from .research_preferences import (
-    checked_runtime_paths, load_preferences, preferences_path, remember_result,
+    candidate_revision, checked_runtime_paths, load_preferences, preferences_path, remember_result,
     remember_selection, save_preferences,
 )
 from .research_workflow import (
@@ -40,7 +40,9 @@ class Workspace:
         self.session = WorkspaceSession()
         self.keep_loaded = tk.BooleanVar(value=True)
         self.session_text = tk.StringVar(value="KL720 released")
-        root.title("Radiation Edge AI | Research workspace")
+        revision = candidate_revision()
+        label = f"Development candidate {revision[:12]} | " if revision else ""
+        root.title(f"Radiation Edge AI | {label}Research workspace")
         root.geometry("1120x770")
         root.minsize(850, 620)
         self.model_ids = {value[0]: key for key, value in MODELS.items()}
@@ -301,7 +303,8 @@ class Workspace:
                 self.release_session()
             elif self.session.active:
                 self.release.configure(state="normal")
-                self.session_text.set(f"Loaded {self.model.get()} | session {self.session.session_id[:8]}")
+                self.session_text.set(f"Loaded {self.model.get()} | session {self.session.session_id[:8]} "
+                                      f"| {self.session.submissions}/{MAX_SUBMISSIONS} batches")
         else:
             self.release.configure(state="disabled")
         issues = research_usb_issues(self.inventory, self.current) if physical_batch and self.inventory else []
@@ -416,6 +419,10 @@ class Workspace:
     def note(self, line):
         self.log.configure(state="normal")
         self.log.insert("end", line.rstrip() + "\n")
+        # Full per-job logs remain on disk. Keep a bounded view in Tk.
+        lines = int(self.log.index("end-1c").split(".")[0])
+        if lines > 2001:
+            self.log.delete("1.0", f"{lines - 2000}.0")
         self.log.see("end")
         self.log.configure(state="disabled")
 

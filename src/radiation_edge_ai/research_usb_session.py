@@ -29,6 +29,10 @@ def decoder_files():
     paths = [
         Path(p) for p in (__file__, worker.__file__, worker.usb.__file__, worker.neural16.__file__)
     ]
+    paths.extend(
+        Path(__file__).parent / "hardware" / name
+        for name in ("spotiflow_transport.py", "spotiflow_plus.py", "deployment_catalogue.py")
+    )
     return {p.name: sha256_file(p) for p in paths}
 
 
@@ -83,7 +87,13 @@ class Session:
         tic = perf_counter()
         if self.identity is not None:
             checked(self.identity["nef_sha256"] == state["nef_sha256"], "Loaded NEF changed")
-            state.update(self.identity)
+            version, elapsed, smoke, kn, firmware = worker.runtime_identity(self.kp, self.root, self.model)
+            checked(
+                (version, smoke, kn, firmware)
+                == (self.identity["runtime"], self.smoke, self.kn, self.firmware),
+                "PLUS runtime or registered device identity changed",
+            )
+            state.update(self.identity, plus_identity_ms=elapsed)
             system = self.kp.core.get_system_info(self.group, self.port).get_member_variable_dict()
             worker.check_device(state["device"], system, self.firmware, expected_kn=self.kn)
             worker.loaded_contract(
@@ -188,6 +198,9 @@ class Session:
             and type(req.get("serial_inputs", False)) is bool,
             "Invalid USB request",
         )
+        from .research_resident import MAX_SUBMISSIONS
+
+        checked(len(self.requests) < MAX_SUBMISSIONS, "Start a fresh KL720 session")
         key = req["request_id"]
         checked(
             isinstance(key, str)

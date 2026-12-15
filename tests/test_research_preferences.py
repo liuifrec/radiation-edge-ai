@@ -12,6 +12,24 @@ from radiation_edge_ai import research_preferences as p
 from radiation_edge_ai import research_workflow as w
 
 
+def test_candidate_reads_current_settings_but_never_overwrites_them(tmp_path, monkeypatch):
+    monkeypatch.delenv("RADEDGE_CANDIDATE_COMMIT", raising=False)
+    settings = p.empty_preferences()
+    settings["runtimes"]["plus"] = "operator.exe"
+    p.save_preferences(tmp_path, settings)
+    stable = p.preferences_path(tmp_path)
+    original = stable.read_bytes()
+    monkeypatch.setenv("RADEDGE_CANDIDATE_COMMIT", "a" * 40)
+    assert p.load_preferences(tmp_path) == (settings, None)
+    settings["runtimes"]["plus"] = "candidate.exe"
+    p.save_preferences(tmp_path, settings)
+    assert p.load_preferences(tmp_path) == (settings, None)
+    assert stable.read_bytes() == original
+    monkeypatch.setenv("RADEDGE_CANDIDATE_COMMIT", "../bad")
+    with pytest.raises(ValueError):
+        p.save_preferences(tmp_path, settings)
+
+
 def clean_runtime_environment(monkeypatch):
     for variable, _ in w.RUNTIMES.values():
         monkeypatch.delenv(variable, raising=False)

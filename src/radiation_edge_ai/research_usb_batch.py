@@ -71,15 +71,18 @@ class CapturedOutput:
     infer = predict
 
 
+def spot_threshold(root):
+    import yaml
+
+    record = model_record("spotiflow/general", variant="full_int16_transport")
+    check = yaml.safe_load(verified_artifact(record, "thresholds.yaml", root).read_bytes())
+    checked(record["threshold"] == check["prob_thresh_best"], "Released Spotiflow threshold changed")
+    return record["threshold"]
+
+
 def export(model, root, out, plan, physical, *, diagnostics=None):
     rows, items = [], []
-    threshold = None
-    if model == SPOT:
-        import yaml
-        record = model_record("spotiflow/general", variant="full_int16_transport")
-        threshold = record["threshold"]
-        check = yaml.safe_load(verified_artifact(record,"thresholds.yaml",root).read_bytes())
-        checked(threshold == check["prob_thresh_best"],"Released Spotiflow threshold changed")
+    threshold = spot_threshold(root) if model == SPOT else None
     checked(len(physical["rows"]) == len(plan["rows"]) and physical["physical_execution"] is True
             and upload_verified(physical) and physical["nef_sha256"] == plan["nef_sha256"], "Incomplete physical batch")
     if model == DNAI:
@@ -155,16 +158,19 @@ def run(args, *, transport=None):
             command.append("--serial-inputs")
         if args.port is not None:
             command += ["--port",str(args.port)]
-        state["command"]=command
         report_stage(f"Checking PLUS and prepared input tensors ({len(plan['rows'])}).")
         report = out/"transport/receipt.json"
         if transport:
             active()
-            physical = transport.exchange(args, plan, state["plan_sha256"], out)
+            try:
+                physical = transport.exchange(args, plan, state["plan_sha256"], out)
+            finally:
+                if getattr(transport, "command", None):
+                    state["command"] = transport.command
             checked(json.loads(report.read_bytes()) == physical, "Worker receipt changed")
-            state["command"] = transport.command
             state.update({k: physical[k] for k in SESSION_FIELDS})
         else:
+            state["command"] = command
             subprocess.run(command,check=True)
             physical = json.loads(report.read_bytes())
         checked(physical["plan_sha256"] == state["plan_sha256"] and physical["model"] == args.model,

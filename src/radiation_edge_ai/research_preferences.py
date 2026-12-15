@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -10,8 +12,17 @@ RUNTIME_KEYS = ("nasa", "dnai", "spotiflow", "plus")
 MAX_RECENT = 10
 
 
+def candidate_revision():
+    revision = os.environ.get("RADEDGE_CANDIDATE_COMMIT", "")
+    if revision and not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Invalid development candidate revision")
+    return revision
+
+
 def preferences_path(data_root):
-    return Path(data_root).expanduser().resolve() / "config" / "research_workspace.json"
+    revision = candidate_revision()
+    name = f"research_workspace-{revision}.json" if revision else "research_workspace.json"
+    return Path(data_root).expanduser().resolve() / "config" / name
 
 
 def empty_preferences():
@@ -60,6 +71,9 @@ def load_preferences(data_root):
     """Return settings plus a visible warning for damaged or inaccessible settings."""
     path = preferences_path(data_root)
     try:
+        if candidate_revision() and not path.exists():
+            # Seed from the operator's configuration. All writes are isolated.
+            path = path.with_name("research_workspace.json")
         if not path.exists():
             return empty_preferences(), None
         if path.stat().st_size > 128 * 1024:
