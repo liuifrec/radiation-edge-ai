@@ -859,9 +859,13 @@ def physical_timings(folder, receipt, *, launcher=None):
                ("device connection and check", worker.get("device_connect_and_identity_ms")),
                ("model upload", worker.get("load_ms")),
                ("USB send/receive for verified replies", sum(r["send_receive_ms"] for r in rows) if rows else None),
+               ("DNAi reconstruction and export", receipt.get("dnai_export_ms")),
                ("host elapsed before final receipt", receipt.get("elapsed_host_to_files_ms")),
                ("launch through process exit", launch_ms))
     observed = [f"{name} {value:,.1f} ms" for name, value in timings if value is not None]
+    cache = receipt.get("dnai_compilation_cache", {})
+    if cache.get("enabled") and "hits" in cache and "misses" in cache:
+        observed.append(f"DNAi compiled functions reused {cache['hits']}, compiled {cache['misses']}")
     loop = worker.get("resident_loop_ms")
     if worker.get("status") == "complete" and rows and loop and loop > 0:
         exchange_ms = sum(r["send_receive_ms"] for r in rows)

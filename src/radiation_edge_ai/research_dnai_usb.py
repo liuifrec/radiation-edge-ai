@@ -32,7 +32,7 @@ def prepare_fields(items, base, digest):
     plan = {"schema": "research_usb_inputs_v1", "model": DNAI, "nef_sha256": digest,
             "processing": processing_identity(DNAI), "fields": fields, "rows": rows}
     plan["source_sha256"] = {name: sha256_file(Path(__file__).with_name(name)) for name in (
-        "research_dnai_usb.py", "research_assay_batch.py", "research_usb_batch.py", "research_usb_worker.py", "_kl720_worker.py")}
+        "research_dnai_usb.py", "research_dnai_cache.py", "research_assay_batch.py", "research_usb_batch.py", "research_usb_worker.py", "_kl720_worker.py")}
     _json(base/"plan.json", plan)
     return plan
 
@@ -52,11 +52,25 @@ def _copy_received_logits(source, destination, expected):
     return digest
 
 
-def export_fields(out, plan, physical):
+def export_fields(out, plan, physical, *, diagnostics=None):
+    from .research_dnai_cache import compilation_cache
+
     checked(processing_identity(DNAI) == plan["processing"], "DNAi processing changed after staging")
+    started = perf_counter()
+    with compilation_cache(plan["processing"]) as cache:
+        try:
+            return _export_verified_fields(out, plan, physical, started)
+        finally:
+            if diagnostics is not None:
+                diagnostics.update(dnai_compilation_cache=cache,
+                                   dnai_export_ms=(perf_counter()-started)*1000)
+
+
+def _export_verified_fields(out, plan, physical, started):
     items, table = [], []
     for f, field in enumerate(plan["fields"]):
-        tic = perf_counter()
+        # Charge one-time postprocessor setup to the first field as before.
+        tic = started if f == 0 else perf_counter()
         row = field["input"]
         preview = field_preview(row)
         case_dir = out/f"case-{f:05d}"

@@ -70,7 +70,7 @@ class CapturedOutput:
     infer = predict
 
 
-def export(model, root, out, plan, physical):
+def export(model, root, out, plan, physical, *, diagnostics=None):
     rows, items = [], []
     threshold = None
     if model == SPOT:
@@ -83,7 +83,7 @@ def export(model, root, out, plan, physical):
             and physical["model_uploads"] == 1 and physical["nef_sha256"] == plan["nef_sha256"], "Incomplete physical batch")
     if model == DNAI:
         from .research_dnai_usb import export_fields
-        return export_fields(out, plan, physical)
+        return export_fields(out, plan, physical, diagnostics=diagnostics)
     for i,(selected,captured) in enumerate(zip(plan["rows"],physical["rows"])):
         tick = perf_counter()
         proxy = CapturedOutput(out/"transport",selected,captured,threshold)
@@ -157,7 +157,7 @@ def run(args):
             state["submitted"] = physical["submitted"]
             state["physical_execution"] = physical["physical_execution"]
             report_stage("KL720 replies received. Reconstructing measurements and saving exports.")
-            state["items"],state["outputs"] = export(args.model,root,out,plan,physical)
+            state["items"],state["outputs"] = export(args.model,root,out,plan,physical,diagnostics=state)
             state.update(status="complete",completed=len(state["items"]),model_load_ms=physical["load_ms"])
         else:
             checked(physical["status"] == "offline_preflight" and physical["model_uploads"] == 0

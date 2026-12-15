@@ -127,6 +127,11 @@ def test_physical_timing_boundaries_use_authenticated_worker(tmp_path):
     assert "USB send/receive for verified replies 7.3 ms" in text and "model upload 100.0 ms" in text
     assert "host elapsed before final receipt 170.0 ms" in text and "launch through process exit 210.0 ms" in text
     assert "device connection" not in text
+    assert "DNAi" not in text
+    receipt.update(dnai_export_ms=82.45, dnai_compilation_cache={"enabled": True, "hits": 5, "misses": 0})
+    text = physical_timings(tmp_path, receipt)
+    assert "DNAi reconstruction and export 82.5 ms" in text
+    assert "DNAi compiled functions reused 5, compiled 0" in text
     transport.write_text("{}")
     with pytest.raises(ValueError, match="timing receipt"):
         physical_timings(tmp_path, receipt)

@@ -226,6 +226,17 @@ def _field_importance():
     return importance
 
 
+def _three_class_labels(probs):
+    """Match first-index argmax for the registered three finite probability planes."""
+    if (probs.ndim != 4 or probs.shape[:2] != (1, 3) or probs.dtype != np.float32
+            or not np.isfinite(probs).all()):
+        raise ValueError("Expected three finite FP32 DNAi probability planes")
+    first, second, third = probs[0]
+    labels = (second > first).astype(np.uint8)
+    labels[third > np.maximum(first, second)] = 2
+    return labels
+
+
 def _field_maps(records, directory):
     import torch
 
@@ -239,7 +250,7 @@ def _field_maps(records, directory):
         import cv2
 
         probs = stitch_with_importance(records, directory, importance)
-        labels = torch.from_numpy(probs).argmax(dim=1).byte().squeeze(0).numpy()
+        labels = _three_class_labels(probs)
         seg = cv2.morphologyEx(labels, cv2.MORPH_DILATE, kernel=np.ones((3, 3), dtype=np.uint8))
         return probs, seg, "fixed_512_v1"
 
