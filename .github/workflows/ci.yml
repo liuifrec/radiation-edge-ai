@@ -218,8 +218,23 @@ jobs:
         run: python -m pip install -e ".[dev]" Pillow
       - name: Test desktop commands, Track A guards and byte logging
         run: python -m pytest -q tests/test_desktop_runtime.py tests/test_perilipin2_tracka.py tests/test_perilipin2_tracka_desktop.py tests/test_tracka_windows_acceptance.py tests/test_perilipin2_qc.py tests/test_tracka_mismatch_audit.py
-      - name: Exercise research workspace routes and recoverable CPU batches
-        run: python -m pytest -q tests/test_research_workflow.py tests/test_research_batch.py tests/test_research_preferences.py
+      - name: Verify workspace, resident shutdown, Stop and receipt handling on Windows
+        shell: powershell
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'kl720-workspace.xml'
+          python -m pytest -q -rs --junitxml $report `
+            tests/test_research_workflow.py tests/test_research_batch.py tests/test_research_preferences.py `
+            tests/test_kl720_workspace.py tests/test_research_resident.py tests/test_research_usb_session.py `
+            tests/test_research_usb_batch.py tests/test_research_compare.py tests/test_research_session_proof.py `
+            tests/test_research_shutdown.py tests/test_research_stop.py
+          if ($LASTEXITCODE -ne 0) { throw 'Windows workspace regression failed.' }
+          [xml]$checks = Get-Content -LiteralPath $report -Raw
+          foreach ($case in @('test_image_root_inference_preserves_explicit_workspace',
+                              'test_real_tk_workspace_preferences_settings_and_recent_results')) {
+            if ($checks.SelectNodes("//testcase[@name='$case' and not(skipped)]").Count -ne 1) {
+              throw "Required Windows case did not execute: $case"
+            }
+          }
       - name: Test Spotiflow launcher modes and two-head transport offline
         run: python -m pytest -q tests/test_spotiflow_windows_launcher.py tests/test_spotiflow_kl720_packing.py tests/test_spotiflow_usb_contract.py tests/test_spotiflow_physical_panel.py
       - name: Parse PowerShell entrypoints without executing hardware

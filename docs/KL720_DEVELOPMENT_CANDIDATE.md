@@ -25,7 +25,9 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
 
 1. Check **Development candidate** and the short revision in the title. The first
    launch reads current preferences. Candidate changes, including recent results,
-   go to a separate revision-specific file. The same external runtimes, registered
+   go to a separate revision-specific file. The advanced launcher also saves its
+   own settings per candidate. Setup refuses candidate activation for older
+   revisions that share these settings. The same external runtimes, registered
    assets and export root are used. Keep other KL720 clients closed, including
    frozen replay tools. Only cooperating research workers honor the device lock.
 2. Choose **Research inputs**, a qualified model and **KL720 USB**. Leave **Keep KL720
@@ -44,6 +46,22 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
    Close the workspace before changing runtimes, sources or registrations.
    Use smaller batches if a long preparation or export hits the 300-second
    worker inactivity timeout.
+
+## Confirming release
+
+Wait for **KL720 released**. The workspace checks the worker's disconnect
+acknowledgement, process exit and availability of the device lock. On Windows
+this includes the virtual environment launchers and their descendants.
+**KL720 shutdown unverified** blocks further device submissions in that workspace.
+Keep any completed export, inspect the log, check that no other client is using
+the device and reopen the workspace before submitting another job. There is
+no automatic retry. A Stop received while the final result is waiting for
+display still retires the matching session.
+
+Saved one-shot results must start at reply zero. Historical receipts can omit
+the starting offset if their headers give the correct sequence. A reused job
+must have consistent resident-session evidence. This checks individual exports
+and does not establish that all earlier jobs are present.
 
 ## What was verified on December 15
 

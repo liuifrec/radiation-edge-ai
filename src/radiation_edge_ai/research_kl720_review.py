@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .research_session_proof import upload_verified
+from .research_session_proof import verified_start
 from .efficiency_reference import channels, checked, endpoint, verify_case
 from .hardware.deployment_catalogue import DNAI, RESEARCH_EXAMPLES, catalogue
 
@@ -49,14 +49,15 @@ def _example(folder, receipt, model):
     plan, worker = _batch(folder, receipt, model, "complete")
     rows = worker["rows"]
     count = 9 if model == DNAI else 1
+    start = verified_start(worker, receipt)
     checked(receipt["physical_execution"] is worker["physical_execution"] is True
-            and upload_verified(worker, receipt)
+            and start is not None
             and receipt["submitted"] == worker["submitted"] == len(rows) == len(plan["rows"]) == count
             and receipt["completed"] == receipt["total"] == len(receipt["items"]) == 1,
             "Incomplete physical KL720 example")
     for index, (staged, reply) in enumerate(zip(plan["rows"], rows)):
         checked(reply["item_id"] == staged["item_id"] and staged["tensor_sha256"] == reply["tensor_sha256"]
-                and reply["raw"]["header"]["inference_number"] == worker.get("inference_start", 0) + index
+                and reply["raw"]["header"]["inference_number"] == start + index
                 and reply["raw"]["header"]["product_id"] == 0x720, "KL720 response sequence differs")
     item, = plan["fields"] if model == DNAI else plan["rows"]
     checked(item["input"]["item_id"] == receipt["items"][0]["item_id"] == RESEARCH_EXAMPLES[model]["item_id"],

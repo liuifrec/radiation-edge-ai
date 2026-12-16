@@ -16,6 +16,7 @@ from pathlib import Path
 
 from radiation_edge_ai.desktop_runtime import Settings, build_job, run_job
 from radiation_edge_ai.hardware.deployment_catalogue import REFERENCES, RUN_BACKENDS, SPOT
+from radiation_edge_ai.research_preferences import advanced_preferences_path
 
 LABELS = {
     "Environment check (read only)": "doctor",
@@ -51,7 +52,7 @@ def main(argv=None):
     from tkinter import filedialog, messagebox, scrolledtext, ttk
 
     repo = Path(__file__).resolve().parents[2]
-    config = Path(args.data_root).expanduser().resolve() / "config" / "desktop.json"
+    config = advanced_preferences_path(args.data_root, for_read=True)
     initial = Settings(host_python=sys.executable, data_root=args.data_root,
                        kl720_python=os.environ.get("RADEDGE_KL720_PYTHON", ""))
     config_error = None
@@ -179,7 +180,7 @@ def main(argv=None):
         try:
             selected = settings()
             from radiation_edge_ai.desktop_runtime import outside_repository
-            destination = Path(selected.data_root).expanduser().resolve() / "config" / "desktop.json"
+            destination = advanced_preferences_path(selected.data_root)
             outside_repository(destination, repo)
             selected.save(destination)
             write("Settings saved: " + str(destination) + "\n")

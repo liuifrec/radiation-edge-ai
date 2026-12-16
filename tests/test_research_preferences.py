@@ -129,6 +129,27 @@ def test_legacy_plus_runtime_source_is_named_and_explicit_overrides_win(tmp_path
     assert w.discover(tmp_path)["runtime_sources"]["plus"] == "Environment: RADEDGE_KL720_PYTHON"
 
 
+def test_candidate_advanced_settings_are_per_revision(tmp_path, monkeypatch):
+    clean_runtime_environment(monkeypatch)
+    monkeypatch.delenv("RADEDGE_CANDIDATE_COMMIT", raising=False)
+    stable = tmp_path / "config/desktop.json"
+    original = str(Path(sys.executable).resolve())
+    w.Settings(kl720_python=original).save(stable)
+    baseline = stable.read_bytes()
+    replacement = tmp_path / "alternate.exe"
+    replacement.touch()
+    monkeypatch.setenv("RADEDGE_CANDIDATE_COMMIT", "a" * 40)
+    assert w.discover(tmp_path)["runtimes"]["plus"] == original
+    isolated = p.advanced_preferences_path(tmp_path)
+    w.Settings(kl720_python=str(replacement)).save(isolated)
+    result = w.discover(tmp_path)
+    assert result["runtimes"]["plus"] == str(replacement)
+    assert isolated.name in result["runtime_sources"]["plus"]
+    monkeypatch.setenv("RADEDGE_CANDIDATE_COMMIT", "b" * 40)
+    assert w.discover(tmp_path)["runtimes"]["plus"] == original
+    assert stable.read_bytes() == baseline
+
+
 def test_settings_accept_existing_executable_and_reject_missing_or_directory(tmp_path):
     assert p.checked_runtime_paths({"plus": sys.executable, "nasa": ""}) == {
         "plus": str(Path(sys.executable).resolve())}

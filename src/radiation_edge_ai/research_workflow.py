@@ -15,7 +15,7 @@ from .hardware.deployment_catalogue import (
 )
 from .hardware.pretrained_models import model_record
 from .research_examples import example_path, prepare_example
-from .research_preferences import load_preferences
+from .research_preferences import advanced_preferences_path, load_preferences
 
 FROZEN = "Frozen reference"
 RESEARCH = "Research inputs"
@@ -71,7 +71,7 @@ def discover(data_root, scan=False):
     warnings = [warning] if warning else []
     runtime_sources = {}
     defaults = Settings(data_root=str(data_root))
-    settings_file = data_root / "config/desktop.json"
+    settings_file = advanced_preferences_path(data_root, for_read=True)
     try:
         saved = Settings.load(settings_file) if settings_file.is_file() else defaults
     except (OSError, ValueError, TypeError) as exc:
@@ -85,7 +85,7 @@ def discover(data_root, scan=False):
                                  "Workspace Settings" if configured else "Automatic discovery")
         if kind == "plus" and not configured and saved.kl720_python:
             configured = saved.kl720_python
-            runtime_sources[kind] = "Legacy desktop settings (config/desktop.json)"
+            runtime_sources[kind] = f"Legacy desktop settings (config/{settings_file.name})"
         candidates = [fallback]
         desktop_env = data_root / "envs/research-workspace"
         if kind == "spotiflow" and (desktop_env / "spotiflow-runtime.txt").is_file():

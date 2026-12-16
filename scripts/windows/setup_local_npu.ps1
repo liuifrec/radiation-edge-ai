@@ -73,6 +73,28 @@ if ($Wheelhouse) { $installer.Wheelhouse = $Wheelhouse }
 $hostPython = Join-Path $DataRoot 'envs\research-workspace\Scripts\python.exe'
 $sourceLauncher = Join-Path $source 'scripts\windows\start_radedge_desktop.ps1'
 
+if ($Candidate) {
+    # A commit can predate isolation even when setup itself supports -Candidate.
+    # Check the selected source with no inherited Python path before activation.
+    $probe = @'
+import os, sys
+from pathlib import Path
+source, data, revision = sys.argv[1:]
+sys.path.insert(0, source)
+os.environ['RADEDGE_CANDIDATE_COMMIT'] = revision
+from radiation_edge_ai import research_preferences as prefs
+config = Path(data).resolve() / 'config'
+if (not hasattr(prefs, 'advanced_preferences_path')
+        or prefs.preferences_path(data) != config / f'research_workspace-{revision}.json'
+        or prefs.advanced_preferences_path(data) != config / f'desktop-{revision}.json'):
+    sys.exit(1)
+'@
+    & $hostPython -I -B -c $probe (Join-Path $source 'src') $DataRoot $Commit
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Selected revision cannot isolate candidate settings. No candidate launcher was activated.'
+    }
+}
+
 # Paths are PowerShell literals, not interpolated command text.
 $scriptBody = @'
 # Managed by scripts/windows/setup_local_npu.ps1.
