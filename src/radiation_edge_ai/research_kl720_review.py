@@ -34,7 +34,7 @@ def _batch(folder, receipt, model, status):
     return plan, worker
 
 
-def _completed_batch(folder, receipt, model):
+def completed_batch(folder, receipt, model):
     """Authenticate the saved plan and the actual owner of each reply."""
     from .research_usb_worker import FIELD_OFFSETS, MODEL_IDS
 
@@ -73,7 +73,7 @@ def _completed_batch(folder, receipt, model):
 
 def completed_transport(folder, receipt):
     """Authenticate a completed export before displaying verified reply counts."""
-    return _completed_batch(folder, receipt, receipt["model"])[1]
+    return completed_batch(folder, receipt, receipt["model"])[1]
 
 
 def preflight_summary(folder, receipt):
@@ -93,7 +93,7 @@ def preflight_summary(folder, receipt):
 
 
 def _example(folder, receipt, model):
-    plan, worker = _completed_batch(folder, receipt, model)
+    plan, worker = completed_batch(folder, receipt, model)
     rows = worker["rows"]
     count = 9 if model == DNAI else 1
     checked(len(rows) == count and len(receipt["items"]) == 1

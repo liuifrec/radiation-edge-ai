@@ -292,6 +292,13 @@ def build_parser() -> argparse.ArgumentParser:
     verify_many.add_argument("paths", nargs="+", type=Path)
     verify_many.add_argument("--json", action="store_true")
 
+    session = subparsers.add_parser(
+        "verify-session",
+        help="check saved KL720 result folders from model load through the last supplied reply",
+    )
+    session.add_argument("paths", nargs="+", type=Path, help="individual KL720 batch directories")
+    session.add_argument("--json", action="store_true")
+
     paired = subparsers.add_parser(
         "compare-dnai-fields",
         help="read-only comparison of fully verified FP512 and KL720 DNAi fields",
@@ -765,6 +772,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:  # noqa: UP045
                 print("Component proxies are not DNA-fiber identities")
                 print("Biological equivalence evaluated: NO")
             return 0
+
+        if args.command == "verify-session":
+            from .research_session_audit import describe, verify_session
+
+            report = verify_session(args.paths)
+            if args.json:
+                _dump_json(report)
+            else:
+                print("\n".join(describe(report)))
+            return 0 if report["ok"] else 3
 
         if args.command == "verify-many":
             report = verify_collection(args.paths)

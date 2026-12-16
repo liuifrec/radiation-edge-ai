@@ -47,6 +47,25 @@ Choose a CPU backend explicitly for a CPU batch. **Stop after current image** pr
 
 Each pipeline remembers its input location, input mode and selected backend between sessions. Restoring these selections does not start inference. **Measurements → Recent results → Open selected** reopens one of the ten most recent result directories. **Settings** can save paths to existing NASA, DNAi, Spotiflow and Kneron PLUS Python interpreters. Select **Save and refresh** after changing them. A missing explicitly configured interpreter is reported rather than replaced with another runtime. The permanent application uses `config/research_workspace.json` under the data root. A staged development candidate starts from those preferences and saves to `config/research_workspace-<commit>.json`. To reopen results from another revision, choose **Open result folder…**. Scientific settings and receipts remain separate.
 
+### Audit saved KL720 sessions
+
+From a checkout with the development dependencies, pass the individual batch directories to the read-only auditor. Include the first batch that loaded the model and all subsequent batches you want to check. You can supply folders in any order and include several sessions.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+python -B -m radiation_edge_ai.cli verify-session .\batch-1 .\batch-2 .\batch-3
+```
+
+With the CLI installed, use `radedge verify-session` with the same arguments. Add `--json` for machine-readable results, receipt digests and reply ranges. No KL720, PLUS installation or original image directory is needed. The audit reads the saved exports in place.
+
+- **Verified** means the supplied history is consistent from the upload through its last supplied reply. A one-shot export stands alone. One DNAi field counts as one image and nine tensors. A batch can contain several images.
+- **Incomplete** means a file or an earlier reply range is missing. Include the missing folders and run the audit again.
+- **Contradictory** means records conflict, such as two jobs claiming the same request or a changed array. Preserve the original folders and inspect the reported job and field.
+
+Exit code 0 requires all supplied evidence to pass. Incomplete or contradictory evidence returns 3. Session counts include only jobs that passed individual file checks. Review the overall status and errors first.
+
+Cleanup remains **unknown** when auditing these batch receipts. They cannot prove a disconnect or show whether later jobs were omitted. The checks cover recorded file hashes, reply order, registration, session identity and table consistency. An independently trusted receipt digest is needed to detect a fully rewritten set of records. Audit success does not establish biological accuracy.
+
 ### Keep one model loaded for a batch
 
 Choose **Research inputs** and **KL720 USB**. Put inputs for one pipeline in the same supported manifest or folder and launch one job. The first job in a session uploads the NEF once. Compatible later jobs verify the loaded model and record zero additional uploads. With multiple tensors, the worker can prepare one ahead while the device handles the preceding request. A single DNAi field contains nine windows.

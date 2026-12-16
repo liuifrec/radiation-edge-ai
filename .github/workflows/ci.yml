@@ -226,7 +226,7 @@ jobs:
             tests/test_research_workflow.py tests/test_research_batch.py tests/test_research_preferences.py `
             tests/test_kl720_workspace.py tests/test_research_resident.py tests/test_research_usb_session.py `
             tests/test_research_usb_batch.py tests/test_research_compare.py tests/test_research_session_proof.py `
-            tests/test_research_shutdown.py tests/test_research_stop.py
+            tests/test_research_shutdown.py tests/test_research_stop.py tests/test_research_session_audit.py
           if ($LASTEXITCODE -ne 0) { throw 'Windows workspace regression failed.' }
           [xml]$checks = Get-Content -LiteralPath $report -Raw
           foreach ($case in @('test_image_root_inference_preserves_explicit_workspace',
