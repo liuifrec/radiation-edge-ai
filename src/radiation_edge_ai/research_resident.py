@@ -222,7 +222,7 @@ class WorkspaceSession:
         self._key = None
         self._access = threading.Lock()
         self.shutdown_error = None
-        self.export_before_shutdown_error = None
+        self.export_path = self.export_digest = None
         self.model = None
         self.session_id = None
         self.submissions = 0
@@ -276,6 +276,7 @@ class WorkspaceSession:
         try:
             if self.shutdown_error:
                 raise RuntimeError(self.shutdown_error)
+            self.export_path = self.export_digest = None
             args = job.argv[5:]
 
             def option(name):
@@ -323,19 +324,17 @@ class WorkspaceSession:
                 and state["session_id"] != self.session_id
             ):
                 raise ValueError("Invalid resident host response")
+            # Keep the independently checked host digest across a failed
+            # retirement or a Stop queued after this export completed.
+            self.export_path = Path(job.output)
+            self.export_digest = reply["receipt_sha256"]
             self.model, self.session_id = job.assay_id, state["session_id"]
             self._link.session_id = self.session_id
             self.submissions += 1
             # A late Stop during export keeps the verified files, but releases
             # the device just like an earlier cancellation. Never retry.
             if cancel_file.exists() or self.submissions >= MAX_SUBMISSIONS:
-                try:
-                    self._retire()
-                except RuntimeError:
-                    # Preserve the launcher failure and distinguish it
-                    # from a failure before the host completed this export.
-                    self.export_before_shutdown_error = Path(job.output)
-                    raise
+                self._retire()
             return 0
         except BaseException:
             if self._link is not None:

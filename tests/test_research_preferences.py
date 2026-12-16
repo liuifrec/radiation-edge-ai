@@ -205,6 +205,37 @@ def test_saved_npu_choice_remains_npu_without_a_device(tmp_path):
         w.make_job(tmp_path / "source", inventory, w.SPOT, w.RESEARCH, w.NPU, str(tmp_path))
 
 
+def _check_inputs_during_release(app):
+    """Tk keeps processing events, but no input change may start new work."""
+    import threading
+
+    resume = threading.Event()
+    widgets = [app.demo, app.example_box, app.input_box, *app.input_buttons]
+    initial = [w.instate(["disabled"]) for w in widgets]
+    assert not initial[0] and not initial[1]
+    observations = []
+    source = app.source.get()
+
+    def during_release():
+        try:
+            observations.append((app.busy, all(w.instate(["disabled"]) for w in widgets)))
+            app.demo.invoke()
+            app.example_box.event_generate("<<ComboboxSelected>>")
+        finally:
+            resume.set()
+
+    def slow_close():
+        if not resume.wait(4):
+            raise RuntimeError("Tk did not dispatch the pending event")
+
+    app.session._link = SimpleNamespace(close=slow_close)
+    app.root.after(10, during_release)
+    assert app.release_session()
+    assert observations == [(True, True)]
+    assert not app.busy and app.source.get() == source
+    assert [w.instate(["disabled"]) for w in widgets] == initial
+
+
 def test_real_tk_workspace_preferences_settings_and_recent_results(tmp_path, monkeypatch):
     """Exercise actual widgets/callbacks; discovery is mocked and inference is forbidden."""
     try:
@@ -245,6 +276,7 @@ def test_real_tk_workspace_preferences_settings_and_recent_results(tmp_path, mon
         app = desktop.Workspace(root, data)
         drain()
         assert app.backend.get() == w.NPU and str(app.start.cget("state")) == "disabled"
+        _check_inputs_during_release(app)
         assert app.current == w.NASA and app.start.cget("text") == "Run on KL720"
         assert str(app.check.cget("state")) == "disabled"
         app.model.set(w.MODELS[w.SPOT][0])

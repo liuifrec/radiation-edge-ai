@@ -38,7 +38,10 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
    field sends nine windows. The session counter counts batches.
 4. Select a recent result and choose **Open selected**. Use **Release KL720**
    before switching to other device software. A model change, deselection, refresh,
-   exit, failed job or Stop retires the session. An export already in progress can
+   exit, failure during resident execution or Stop retires the session.
+   A change to the manifest detected before dispatch is rejected without a
+   device submission. The previous session may still be loaded. Check the
+   session indicator and release it if needed. An export in progress can
    finish after Stop. There is no automatic replay or CPU fallback.
 5. After 32 successful batch submissions, the workspace releases the session, including
    the complete anti-replay history. The next explicit submission loads a fresh
@@ -56,7 +59,9 @@ this includes the virtual environment launchers and their descendants.
 Keep any completed export, inspect the log, check that no other client is using
 the device and reopen the workspace before submitting another job. There is
 no automatic retry. A Stop received while the final result is waiting for
-display still retires the matching session.
+display still retires the matching session. If an export was saved before
+shutdown failed, check the existing result before considering another run.
+The launcher records the shutdown failure independently of the saved files.
 
 Saved one-shot results must start at reply zero. Historical receipts can omit
 the starting offset if their headers give the correct sequence. A reused job
@@ -100,5 +105,6 @@ the permanent preferences independently of the candidate.
 For removal, close the candidate and confirm the full commit, source and
 `development_candidate` flag in its receipt. In Explorer move only its
 `candidates\kl720-<12 hex>` directory to the Recycle Bin and, optionally, its
-`config\research_workspace-<40 hex>.json` file. Preserve exports, evidence,
+`config\research_workspace-<40 hex>.json` and `config\desktop-<40 hex>.json`
+files for that revision if present. Preserve exports, evidence,
 models, environments and the entire `research-software` directory.

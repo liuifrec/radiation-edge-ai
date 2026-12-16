@@ -101,9 +101,20 @@ def upload_verified(worker, receipt=None):
 
 def verified_start(worker, receipt):
     """Return the proven starting ordinal of this saved job, or None if invalid."""
-    if upload_verified(worker, receipt):
-        return worker.get("inference_start", 0)
-    return None
+    if not upload_verified(worker, receipt):
+        return None
+    # Host completion counts acquisitions. The transport counts tensors,
+    # including all nine windows within each DNAi field.
+    items = receipt.get("items")
+    if not isinstance(items, list) or not items:
+        return None
+    if not all(_counter(receipt.get(k), len(items)) for k in ("completed", "total")):
+        return None
+    if any(not _counter(record[k], len(worker["rows"]))
+           for record in (receipt, worker)
+           for k in ("inputs_verified", "total_windows") if k in record):
+        return None
+    return worker.get("inference_start", 0)
 
 
 SESSION_FIELDS = (

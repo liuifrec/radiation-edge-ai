@@ -219,3 +219,100 @@ def test_cancelled_job_cannot_claim_release_after_failed_shutdown(workspace, tmp
     ui.events.put(("done", launcher))
     desktop.Workspace.poll(ui)
     assert "shutdown unverified" in ui.status.set.call_args.args[0]
+
+
+@pytest.mark.parametrize("boundary,damage", [
+    ("queued", None), ("export", None), ("rotation", None),
+    ("export", "modified_table"), ("rotation", "missing_table"),
+    ("rotation", "changed_receipt"), ("queued", "changed_receipt"),
+])
+def test_shutdown_error_keeps_launcher_and_export_outcomes_separate(monkeypatch, workspace, boundary, damage):
+    """Use real launcher and review callbacks with a synthetic single-image run."""
+    from radiation_edge_ai import research_kl720_review as review
+    from radiation_edge_ai import research_workflow
+    from radiation_edge_ai.desktop_runtime import Job, Settings
+
+    ui, sdk, submit = workspace
+    monkeypatch.setattr(review, "catalogue", batch.catalogue)
+    ui.repo = Path(desktop.__file__).resolve().parents[2]
+    ui.table.get_children.return_value = ()
+    ui.review = lambda *args, **kwargs: desktop.Workspace.review(ui, *args, **kwargs)
+    for variable in (ui.status, ui.session_text):
+        variable.get.side_effect = lambda var=variable: var.set.call_args.args[0]
+
+    def launch(job, settings, repo, emit, *, session, cancel_file):
+        source = job.argv[job.argv.index("--input") + 1]
+        command = Job(job.action, job.argv, source, sha256_file(Path(source)), job.backend,
+                      job.assay_id, job.hardware_requested, str(job.output))
+        return research_workflow.run_workflow(
+            command, Settings(data_root=str(ui.data)), repo, emit,
+            session=session, cancel_file=cancel_file,
+        )
+
+    monkeypatch.setattr(desktop, "run_workflow", launch)
+    original_table = batch._table
+
+    def table(path, *args):
+        if path.name == "measurements.csv":
+            close = ui.session._link.close
+
+            def missing_ack():
+                close()
+                raise RuntimeError("Missing host acknowledgement")
+
+            ui.session._link.close = missing_ack
+            if boundary == "export":
+                desktop.Workspace.stop(ui)
+        return original_table(path, *args)
+
+    monkeypatch.setattr(batch, "_table", table)
+    if boundary == "rotation":
+        monkeypatch.setattr(resident, "MAX_SUBMISSIONS", 1)
+    out = submit(1)
+    launcher, = (ui.data / "desktop_jobs").glob("*/launcher_receipt.json")
+    before = launcher.read_bytes()
+    result = json.loads(before)
+    if boundary == "queued":
+        # The launcher has already returned before the operator clicks Stop.
+        assert result["exit_code"] == 0 and not result["error"]
+        desktop.Workspace.stop(ui)
+    else:
+        assert result["status"] == "FAILED" and result["exit_code"] is None
+        assert "Missing host acknowledgement" in result["error"]
+    receipt = (out / "receipt.json").read_bytes()
+    record = json.loads(receipt)
+    assert record["status"] == "complete"
+    assert all(sha256_file(out / name) == digest for name, digest in record["outputs"].items())
+    if damage == "modified_table":
+        (out / "measurements.csv").write_bytes(b"invalid")
+    elif damage == "missing_table":
+        (out / "measurements.csv").unlink()
+    elif damage == "changed_receipt":
+        # A semantically identical replacement still differs from the verified export.
+        receipt += b"\n"
+        (out / "receipt.json").write_bytes(receipt)
+    desktop.Workspace.poll(ui)
+    assert ui.session.shutdown_error and not ui.session.active
+    assert "shutdown unverified" in ui.session_text.get().lower()
+    status = ui.status.get().lower()
+    if damage:
+        ui.error.assert_called_once()
+        ui.remember_review.assert_not_called()
+        assert "export saved" not in status
+    else:
+        ui.error.assert_not_called()
+        ui.remember_review.assert_called_once_with(out)
+        ui.progress.set.assert_called_with(100)
+        assert "run failed" not in status and "shutdown unverified" in status
+        assert "saved" in status or "complete" in status
+        assert all(sha256_file(out / name) == digest for name, digest in record["outputs"].items())
+
+    # Refreshing controls cannot clear an unresolved disconnect or replay work.
+    error = ui.session.shutdown_error
+    ui.selected()
+    ui.error.reset_mock()
+    submit(2)
+    ui.error.assert_called_once()
+    assert ui.session.shutdown_error == error and not ui.busy and ui.events.empty()
+    assert len(sdk.closed) == len(sdk.loads) == 1 and sdk.sends == [0]
+    assert launcher.read_bytes() == before and (out / "receipt.json").read_bytes() == receipt

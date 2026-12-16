@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import queue
@@ -186,6 +187,9 @@ class Workspace:
         self.example.set(RESEARCH_EXAMPLES[self.current]["label"] if named else "Custom input")
 
     def choose_example(self, event=None):
+        if self.busy:
+            self.sync_example()
+            return
         if self.example.get() == "Custom input":
             if Path(self.source.get()) == example_path(self.data, self.current):
                 self.source.set("")
@@ -202,6 +206,8 @@ class Workspace:
 
     def use_kl720_example(self):
         """Select an authenticated example without starting a job or uploading a model."""
+        if self.busy:
+            return
         try:
             path = prepare_example(self.data, self.current)
         except (OSError, ValueError) as exc:
@@ -275,7 +281,11 @@ class Workspace:
                         else:
                             finished.set(True)
 
-                    controls = [*self.selectors, self.keep, self.refresh, self.start]
+                    controls = [
+                        *self.selectors, *self.input_buttons, self.example_box, self.input_box,
+                        self.keep, self.refresh, self.start, self.demo, self.check, self.resume,
+                        self.save_runtime_button,
+                    ]
                     enabled = [widget for widget in controls if widget.instate(["!disabled"])]
                     for widget in enabled:
                         widget.state(["disabled"])
@@ -728,16 +738,36 @@ class Workspace:
             path = next((folder / filename for filename in ("receipt.json", "hardware_receipt.json",
                         "replay_receipt.json", "launcher_receipt.json") if (folder / filename).is_file()),
                         folder / "receipt.json")
-            receipt = json.loads(path.read_bytes()) if path.is_file() else {}
+            raw = path.read_bytes() if path.is_file() else None
+            if self.session.export_path == folder and (
+                path.name != "receipt.json" or not raw
+                or hashlib.sha256(raw).hexdigest() != self.session.export_digest
+            ):
+                raise ValueError("The completed KL720 export receipt changed after verification.")
+            receipt = json.loads(raw) if raw is not None else {}
+            if not isinstance(receipt, dict):
+                raise ValueError("Invalid result receipt.")
             if receipt.get("status") == "offline_preflight" and receipt.get("schema") == "research_usb_measurements_v1":
                 self.show_input_check(folder, receipt)
                 return
             checksums = receipt.get("exports", receipt.get("outputs", {}))
             has_diagnostics = receipt.get("status") == "failed" and receipt.get("transport_receipt_sha256")
-            if (receipt.get("schema") == "research_usb_measurements_v1"
-                    and (receipt.get("status") == "complete" or has_diagnostics)):
+            # A missing or changed schema must not turn a physical export
+            # into an unchecked generic CSV folder.
+            usb_files = (folder / "transport/receipt.json").is_file()
+            plan_file = (folder / "inputs/plan.json").is_file()
+            usb_export = (receipt.get("schema") == "research_usb_measurements_v1"
+                          or (usb_files and plan_file)
+                          or (receipt.get("backend") == "kl720" and (usb_files or plan_file)))
+            if usb_export and receipt.get("status") not in ("complete", "failed", "cancelled"):
+                raise ValueError("Invalid KL720 result status or missing host receipt.")
+            if usb_export and (receipt.get("status") == "complete" or has_diagnostics):
                 timing = physical_timings(folder, receipt, launcher=launcher)
                 if receipt["status"] == "complete":
+                    checksums = receipt.get("outputs")
+                    if (not isinstance(checksums, dict) or not checksums.get("measurements.csv")
+                            or not (folder / "measurements.csv").is_file()):
+                        raise ValueError("Missing KL720 measurement table or its recorded hash.")
                     try:
                         comparison = compare_example(folder, receipt, self.data)
                     except (OSError, KeyError, ValueError, TypeError, IndexError) as exc:
@@ -784,7 +814,7 @@ class Workspace:
             self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
             self.remember_review(folder)
             return True
-        except (OSError, ValueError, KeyError, TypeError, StopIteration) as exc:
+        except (OSError, ValueError, KeyError, TypeError, StopIteration, AttributeError, IndexError) as exc:
             self.error(str(exc))
 
     def show_overlay(self):
@@ -922,8 +952,8 @@ class Workspace:
                     self.result_dir = output
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
-                        self.review(self.result_dir, launcher=rec)
-                        if stopped:
+                        opened = self.review(self.result_dir, launcher=rec)
+                        if stopped and opened:
                             self.status.set(f"{self.status.get()} • {self.session_text.get()}")
                     elif rec["exit_code"] == 130:
                         self.review(self.result_dir)
@@ -937,7 +967,7 @@ class Workspace:
                         if self.job.hardware_requested and (self.result_dir / "receipt.json").is_file():
                             opened = self.review(self.result_dir, launcher=rec)
                             if (opened and self.session.shutdown_error
-                                    and self.session.export_before_shutdown_error == self.result_dir):
+                                    and self.session.export_path == self.result_dir):
                                 self.progress.set(100)
                                 self.status.set("Export saved • KL720 shutdown unverified • "
                                                 f"Check the device and restart the workspace • {self.result_dir}")

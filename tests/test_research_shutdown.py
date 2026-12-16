@@ -19,7 +19,28 @@ from radiation_edge_ai.research_desktop import Workspace
 from radiation_edge_ai.research_usb_worker import NASA, device_lock
 
 
-def _worker(root, key, case):
+def _emit(frame, role, fault, key):
+    # Tamper with only one hop. Preserve the actual receipt and request ID.
+    if frame["event"] == "result" and not frame["ok"] and fault == role + "-missing-owner":
+        del frame["shutdown_owner"]
+    if frame["event"] == "result" and frame["ok"]:
+        if fault == role + "-result-key":
+            frame["shutdown_owner"] = dict(frame["shutdown_owner"], device_key=key ^ 1)
+        if fault == role + "-result-session":
+            frame["shutdown_owner"] = dict(frame["shutdown_owner"], session_id=uuid4().hex)
+    if frame["event"] == "closed":
+        if fault == role + "-session":
+            frame["session_id"] = uuid4().hex
+        if fault == role + "-key":
+            frame["device_key"] = key ^ 1
+        if fault == role + "-omit-key":
+            del frame["device_key"]
+        if fault == role + "-omit-session":
+            del frame["session_id"]
+    print(json.dumps(frame), flush=True)
+
+
+def _worker(root, key, case, fault):
     session = usb.Session(root, NASA)
     session.kn = key
 
@@ -30,14 +51,27 @@ def _worker(root, key, case):
             time.sleep(10.5)
         if case == "disconnect_error":
             raise RuntimeError("disconnect exception")
-        (root / "disconnected").touch()
+        (root / "disconnected").touch(exist_ok=False)
 
-    def request(message, emit, *, close_on_failure):
-        session.ownership.enter_context(device_lock(root, key))
-        session.owned_key = key
-        session.ownership.callback(disconnect)
-        return dict(event="result", request_id=message["request_id"], ok=True,
-                    session_id=session.session_id)
+    def execute(req, plan_path, out, cancel_path, state, emit):
+        if case == "before_lock":
+            raise usb.Cancelled("cancel before lock")
+        if session.owned_key is None:
+            session.ownership.enter_context(device_lock(root, key))
+            session.owned_key = key
+            session.ownership.callback(disconnect)
+            session.load_request_id = req["request_id"]
+            state.update(connection_attempts=1, device_connections=1,
+                         model_upload_attempts=1, model_uploads=1)
+        state.update(device={"kn_number": key}, resident_reused=bool(session.sent),
+                     model_id=32770, version=1, nef_sha256="a" * 64)
+        if case == "cancel" or (session.sent and case == "warm_cancel"):
+            raise usb.Cancelled("cancel after connection")
+        if case == "error" or (session.sent and case == "warm_error"):
+            raise RuntimeError("synthetic failure after connection")
+        header = dict(product_id=0x720, inference_number=session.sent)
+        row = dict(inference_number=session.sent, raw={"header": header})
+        state.update(physical_execution=True, submitted=1, replies_received=1, rows=[row])
 
     def emit(frame):
         if frame["event"] == "closed":
@@ -45,34 +79,44 @@ def _worker(root, key, case):
                 return
             if case == "stale":
                 frame["session_id"] = uuid4().hex
-        print(json.dumps(frame), flush=True)
+            if case == "wrong_request":
+                frame["request_id"] = uuid4().hex
+        _emit(frame, "worker", fault, key)
 
-    session.request = request
+    session._execute = execute
     usb.serve(session, sys.stdin, emit)
 
 
-def _host(root, key, case):
+def _host(root, key, case, fault):
     from radiation_edge_ai import research_usb_batch as batch
 
     if case == "stalled":
         pipe.WORKER_CLOSE_SECONDS = 0.2
 
-    def run(args, transport):
-        # Substitute only the physical inference and scientific export work.
-        child = pipe.Link(
-            [sys.executable, "-Bu", __file__, "worker", str(root), str(key), case],
-            role="worker", root=root,
+    def worker(command, *, role, root):
+        assert role == "worker"
+        return pipe.Link(
+            [sys.executable, "-Bu", __file__, role, str(root), str(key), case, fault],
+            role=role, root=root,
         )
-        transport.link = child
-        event = child.request(dict(request_id=args.request_id), lambda _: None)
-        child.session_id = event["session_id"]
-        child.device_key = key
-        transport.binding = (child.session_id,)
-        receipt = dict(request_id=args.request_id, session_id=child.session_id, model=NASA,
-                       backend="kl720", status="complete", physical_execution=True)
-        (root / "receipt.json").write_text(json.dumps(receipt))
 
-    batch.run = run
+    def prepare(model, source, stage, root):
+        if case == "before_dispatch":
+            raise InterruptedError("cancel before worker launch")
+        plan = dict(model=model, nef_sha256="a" * 64, rows=[{}])
+        (stage / "plan.json").write_text(json.dumps(plan))
+        return plan
+
+    def output(line, **kwargs):
+        _emit(json.loads(line), "host", fault, key)
+
+    # Keep the real exchange, terminal handling and receipt checks on both hops.
+    # Only plan generation, the hardware execution and scientific export are fake.
+    batch.prepare = prepare
+    batch.export = lambda *args, **kwargs: ([{}], {})
+    resident._identity = lambda *args: ("synthetic",)
+    resident.Link = worker
+    resident.print = output
     close = resident.Transport.close
 
     def delayed(self):
@@ -86,29 +130,38 @@ def _host(root, key, case):
     resident._serve()
 
 
-@pytest.mark.parametrize("case", [
-    "normal", "slow", "disconnect_error", "missing", "stale", "stalled", "host_exit",
-])
-def test_nested_shutdown(tmp_path, monkeypatch, case):
+def _workspace(root, monkeypatch, case, fault="none"):
     key = uuid4().int
     source = Path(resident.__file__).resolve().parents[1]
     monkeypatch.setenv("PYTHONPATH", str(source))
-    job = SimpleNamespace(
-        output=tmp_path, assay_id=NASA, action="research-workflow", hardware_requested=True,
-        argv=(sys.executable, "-B", "-u", "-m", resident.BATCH, "--execute",
-              "--data-root", str(tmp_path), "--model", NASA, "--out", str(tmp_path),
-              "--input", str(tmp_path), "--plus-python", sys.executable),
-    )
+    src = root / "source.csv"
+    src.touch()
     owner = resident.WorkspaceSession()
     host = pipe.Link(
-        [sys.executable, "-Bu", __file__, "host", str(tmp_path), str(key), case],
-        role="host", root=tmp_path,
+        [sys.executable, "-Bu", __file__, "host", str(root), str(key), case, fault],
+        role="host", root=root,
     )
     owner._start = Mock(return_value=host)
-    ui = Mock(session=owner, busy=False)
 
-    def submit():
-        return owner.execute(job, tmp_path, {}, lambda _: None, tmp_path / "cancel")
+    def submit(name="first"):
+        output = root / name
+        job = SimpleNamespace(
+            output=output, assay_id=NASA, action="research-workflow", hardware_requested=True,
+            argv=(sys.executable, "-B", "-u", "-m", resident.BATCH, "--execute",
+                  "--data-root", str(root), "--model", NASA, "--out", str(output),
+                  "--input", str(src), "--plus-python", sys.executable),
+        )
+        return owner.execute(job, root, {}, lambda _: None, root / "cancel")
+
+    return key, owner, host, submit
+
+
+@pytest.mark.parametrize("case", [
+    "normal", "slow", "disconnect_error", "missing", "stale", "wrong_request", "stalled", "host_exit",
+])
+def test_nested_shutdown(tmp_path, monkeypatch, case):
+    key, owner, host, submit = _workspace(tmp_path, monkeypatch, case)
+    ui = Mock(session=owner, busy=False)
 
     try:
         assert submit() == 0
@@ -135,7 +188,102 @@ def test_nested_shutdown(tmp_path, monkeypatch, case):
             with pytest.raises(RuntimeError):
                 submit()
             owner._start.assert_called_once()
-            assert json.loads((tmp_path / "receipt.json").read_bytes())["status"] == "complete"
+            assert json.loads((tmp_path / "first/receipt.json").read_bytes())["status"] == "complete"
+    finally:
+        if owner.needs_close:
+            owner.close()
+
+
+@pytest.mark.parametrize("fault", [
+    "worker-result-session", "worker-result-key", "host-result-session", "host-result-key",
+])
+def test_contradictory_success_cannot_be_reused(tmp_path, monkeypatch, fault):
+    key, owner, host, submit = _workspace(tmp_path, monkeypatch, "normal", fault)
+    try:
+        with pytest.raises(RuntimeError):
+            submit()
+        assert owner.shutdown_error and not owner.active
+        assert host.process.poll() is not None
+        with device_lock(tmp_path, key), pytest.raises(RuntimeError):
+            submit("retry")
+        owner._start.assert_called_once()
+    finally:
+        if owner.needs_close:
+            owner.close()
+
+
+@pytest.mark.parametrize("case,fault", [
+    ("before_dispatch", "none"),
+    ("before_dispatch", "host-omit-session"),
+    ("before_lock", "none"),
+    ("before_lock", "worker-omit-key"),
+    ("lock_conflict", "none"),
+    ("cancel", "none"),
+    ("error", "none"),
+    ("warm_cancel", "none"),
+    ("warm_error", "none"),
+    ("cancel", "worker-session"),
+    ("cancel", "worker-key"),
+    ("error", "worker-session"),
+    ("error", "worker-key"),
+    ("cancel", "host-session"),
+    ("cancel", "host-key"),
+    ("error", "host-session"),
+    ("error", "host-key"),
+    ("cancel", "worker-missing-owner"),
+    ("error", "host-missing-owner"),
+    ("warm_cancel", "worker-key"),
+    ("warm_error", "host-session"),
+    ("warm_error", "worker-missing-owner"),
+    ("warm_cancel", "host-missing-owner"),
+])
+def test_shutdown_after_failed_request(tmp_path, monkeypatch, case, fault):
+    key, owner, host, submit = _workspace(tmp_path, monkeypatch, case, fault)
+    warm = case.startswith("warm_")
+    cancelled = case in ("before_dispatch", "before_lock", "cancel", "warm_cancel")
+    acquired = case not in ("before_dispatch", "before_lock", "lock_conflict")
+    try:
+        if warm:
+            assert submit() == 0
+            assert owner.active
+        if case == "lock_conflict":
+            with device_lock(tmp_path, key), pytest.raises(RuntimeError, match="already owned"):
+                submit("failed")
+        elif cancelled and fault == "none":
+            assert submit("failed") == 130
+        else:
+            with pytest.raises(RuntimeError) as exc:
+                submit("failed")
+            if fault == "none":
+                assert "synthetic failure after connection" in str(exc.value)
+
+        path = tmp_path / "failed/transport/receipt.json"
+        if case == "before_dispatch":
+            assert not path.exists()
+        else:
+            receipt = json.loads(path.read_bytes())
+            assert receipt["status"] == ("cancelled" if cancelled else "failed")
+            assert receipt["submitted"] == 0
+            assert receipt["device_connections"] == receipt["model_uploads"] == int(acquired and not warm)
+            assert receipt["session_submitted"] == int(warm)
+        assert (tmp_path / "disconnected").exists() is acquired
+        assert not owner.active and not owner.needs_close
+        # A protocol rejection must not pass this test by crashing the host.
+        assert host.process.poll() == 0 and not host._reader.is_alive()
+        with device_lock(tmp_path, key):
+            pass  # Cleanup really finished, even when the protocol proof was invalid.
+        if fault == "none":
+            assert not owner.shutdown_error
+        else:
+            assert owner.shutdown_error
+            ui = Mock(session=owner)
+            assert not Workspace.release_session(ui)
+            ui.session_text.set.assert_called_with("KL720 shutdown unverified")
+            assert owner.shutdown_error in ui.status.set.call_args.args[0]
+            with pytest.raises(RuntimeError):
+                submit("retry")
+            assert not (tmp_path / "retry").exists()
+        owner._start.assert_called_once()
     finally:
         if owner.needs_close:
             owner.close()
@@ -166,7 +314,9 @@ def test_no_ownership_claim_on_first_lock_conflict(tmp_path, monkeypatch):
     session = usb.Session(tmp_path, NASA)
     message = batch(tmp_path, "pending")
     frames = []
-    with device_lock(tmp_path, 1234):
+    key = uuid4().int
+    monkeypatch.setattr(usb.worker, "device_lock", lambda root, kn: device_lock(root, key))
+    with device_lock(tmp_path, key):
         usb.serve(session, io.StringIO(json.dumps(message) + "\n"), frames.append)
     assert not sdk.connected and "already owned" in frames[-2]["error"]
     assert frames[-1]["ok"] and frames[-1]["device_key"] is None
@@ -177,10 +327,11 @@ def test_lock_reacquired_by_another_owner_is_not_available(tmp_path):
     code = (
         "import json,sys;msg=json.loads(input());"
         "print(json.dumps(dict(msg,event='result',ok=True)),flush=True);sys.stdin.read();"
-        f"print(json.dumps(dict(msg,event='closed',ok=True,role='host',device_key={key})))"
+        "print(json.dumps(dict(msg,event='closed',ok=True,role='host',**msg['shutdown_owner'])))"
     )
     link = pipe.Link([sys.executable, "-Bu", "-c", code], role="host", root=tmp_path)
-    link.request(dict(request_id=uuid4().hex), lambda _: None)
+    owner = dict(session_id=uuid4().hex, device_key=key)
+    link.request(dict(request_id=uuid4().hex, shutdown_owner=owner), lambda _: None)
     with device_lock(tmp_path, key):
         with pytest.raises(RuntimeError, match="already owned"):
             link.close()
@@ -189,5 +340,5 @@ def test_lock_reacquired_by_another_owner_is_not_available(tmp_path):
 
 
 if __name__ == "__main__":
-    _, role, folder, number, mode = sys.argv
-    (_host if role == "host" else _worker)(Path(folder), int(number), mode)
+    _, role, folder, number, mode, mutation = sys.argv
+    (_host if role == "host" else _worker)(Path(folder), int(number), mode, mutation)

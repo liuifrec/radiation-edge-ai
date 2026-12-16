@@ -50,7 +50,7 @@ def test_check_rejects_non_usb_or_resume(tmp_path, mode, backend, resume):
 
 
 def test_example_selects_kl720_without_starting_or_switching_model(tmp_path, monkeypatch):
-    view = Mock(current=w.RESNET16, data=tmp_path)
+    view = Mock(current=w.RESNET16, data=tmp_path, busy=False)
     path = tmp_path / "example.csv"
     prepare = Mock(return_value=path)
     monkeypatch.setattr("radiation_edge_ai.research_desktop.prepare_example", prepare)

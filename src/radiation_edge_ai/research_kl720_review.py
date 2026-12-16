@@ -13,10 +13,15 @@ def _record(folder, name, digest):
     checked(folder.resolve() in path.parents, "KL720 record escapes its result folder")
     blob = path.read_bytes()
     checked(hashlib.sha256(blob).hexdigest() == digest, f"KL720 record changed: {name}")
-    return json.loads(blob)
+    record = json.loads(blob)
+    checked(isinstance(record, dict), f"Invalid KL720 record: {name}")
+    return record
 
 
 def _batch(folder, receipt, model, status):
+    checked(receipt.get("transport_receipt_sha256"), "Missing KL720 transport receipt hash")
+    checked(receipt.get("plan_sha256"), "Missing KL720 plan hash")
+    checked(model in RESEARCH_EXAMPLES, "Unknown registered KL720 model")
     plan = _record(folder, "inputs/plan.json", receipt["plan_sha256"])
     worker = _record(folder, "transport/receipt.json", receipt["transport_receipt_sha256"])
     nef = catalogue()[model]["artifacts"]["nef"][1]
@@ -29,15 +34,46 @@ def _batch(folder, receipt, model, status):
     return plan, worker
 
 
+def _completed_batch(folder, receipt, model):
+    """Authenticate the saved plan and the actual owner of each reply."""
+    from .research_usb_worker import FIELD_OFFSETS, MODEL_IDS
+
+    plan, worker = _batch(folder, receipt, model, "complete")
+    rows = plan["rows"]
+    items = receipt["items"]
+    fields = plan["fields"] if model == DNAI else rows
+    per_image = len(FIELD_OFFSETS) if model == DNAI else 1
+    checked(receipt["physical_execution"] is worker["physical_execution"] is True
+            and isinstance(fields, list) and isinstance(rows, list)
+            and len(fields) == len(items)
+            and len(rows) == len(worker["rows"]) == len(items) * per_image
+            and all(record.get("submitted") == len(rows)
+                    and record.get("model_id", MODEL_IDS[model]) == MODEL_IDS[model]
+                    for record in (worker, receipt))
+            and verified_start(worker, receipt) is not None,
+            "Incomplete physical KL720 reply sequence or upload evidence")
+    for index, (staged, reply) in enumerate(zip(rows, worker["rows"])):
+        field, window = divmod(index, per_image)
+        item_id = items[field]["item_id"]
+        checked(staged["item_id"] == reply["item_id"]
+                and staged.get("tensor_sha256") == reply.get("tensor_sha256"),
+                "KL720 reply differs from the staged input")
+        if model == DNAI:
+            checked(items[field].get("windows", per_image) == per_image
+                    and staged["field_id"] == fields[field]["input"]["item_id"] == item_id
+                    and (staged["field_index"], staged["window_index"]) == (field, window)
+                    and (staged["y"], staged["x"]) == FIELD_OFFSETS[window],
+                    "KL720 DNAi reply belongs to a different field or window")
+        else:
+            checked(staged["item_id"] == item_id
+                    and ("input" not in staged or staged["input"]["item_id"] == item_id),
+                    "KL720 export differs from the staged acquisition")
+    return plan, worker
+
+
 def completed_transport(folder, receipt):
     """Authenticate a completed export before displaying verified reply counts."""
-    checked(receipt.get("transport_receipt_sha256"), "Missing KL720 transport receipt hash")
-    plan, worker = _batch(folder, receipt, receipt["model"], "complete")
-    checked(receipt["physical_execution"] is worker["physical_execution"] is True
-            and len(plan["rows"]) == len(worker["rows"])
-            and verified_start(worker, receipt) is not None,
-            "The saved KL720 reply sequence or upload evidence is invalid.")
-    return worker
+    return _completed_batch(folder, receipt, receipt["model"])[1]
 
 
 def preflight_summary(folder, receipt):
@@ -57,22 +93,14 @@ def preflight_summary(folder, receipt):
 
 
 def _example(folder, receipt, model):
-    plan, worker = _batch(folder, receipt, model, "complete")
+    plan, worker = _completed_batch(folder, receipt, model)
     rows = worker["rows"]
     count = 9 if model == DNAI else 1
-    start = verified_start(worker, receipt)
-    checked(receipt["physical_execution"] is worker["physical_execution"] is True
-            and start is not None
-            and receipt["submitted"] == worker["submitted"] == len(rows) == len(plan["rows"]) == count
-            and receipt["completed"] == receipt["total"] == len(receipt["items"]) == 1,
+    checked(len(rows) == count and len(receipt["items"]) == 1
+            and all(row.get("tensor_sha256") for row in plan["rows"]),
             "Incomplete physical KL720 example")
-    for index, (staged, reply) in enumerate(zip(plan["rows"], rows)):
-        checked(reply["item_id"] == staged["item_id"] and staged["tensor_sha256"] == reply["tensor_sha256"]
-                and reply["raw"]["header"]["inference_number"] == start + index
-                and reply["raw"]["header"]["product_id"] == 0x720, "KL720 response sequence differs")
     item, = plan["fields"] if model == DNAI else plan["rows"]
-    checked(item["input"]["item_id"] == receipt["items"][0]["item_id"] == RESEARCH_EXAMPLES[model]["item_id"],
-            "KL720 example identity differs")
+    checked(item["input"]["item_id"] == RESEARCH_EXAMPLES[model]["item_id"], "KL720 example identity differs")
     return item["input"], plan["rows"], rows
 
 

@@ -51,6 +51,7 @@ def records(folder, data_root):
     checked(plan["model"] == model, "Receipt and plan select different models")
     transport = []
     if is_usb:
+        checked(receipt.get("transport_receipt_sha256"), "Missing KL720 transport receipt hash")
         registered = catalogue()[model]["artifacts"]["nef"][1]
         device = load(member(folder, "transport/receipt.json", receipt["transport_receipt_sha256"]))
         start = verified_start(device, receipt)
@@ -59,6 +60,7 @@ def records(folder, data_root):
             and plan["schema"] == "research_usb_inputs_v1"
             and receipt["physical_execution"] is True
             and device["physical_execution"] is True
+            and device.get("schema", "research_usb_batch_v1") == "research_usb_batch_v1"
             and device["status"] == "complete"
             and start is not None
             and device["runtime"] == "3.2.0"

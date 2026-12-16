@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import threading
 from pathlib import Path
 
@@ -83,7 +84,8 @@ class Link:
                 if isinstance(event, dict) and event.get("event") == "result":
                     if event.get("request_id") != message["request_id"]:
                         raise ValueError("KL720 terminal request ID mismatch")
-                    self.shutdown_owner = event.get("shutdown_owner")
+                    if self.role is not None:
+                        self._bind_owner(event)
                     return event
                 if isinstance(event, dict) and "request_id" in event:
                     if event["request_id"] != message["request_id"]:
@@ -100,6 +102,31 @@ class Link:
         finally:
             self._busy.release()
 
+    def _bind_owner(self, event):
+        """Bind both successful and failed replies before any cleanup or reuse."""
+        owner = event.get("shutdown_owner")
+        if not isinstance(owner, dict) or set(owner) != {"session_id", "device_key"}:
+            raise RuntimeError("Missing KL720 terminal ownership evidence")
+        sid, key = owner["session_id"], owner["device_key"]
+        # Before host dispatch there is no worker. Before the worker takes
+        # the device lock it has a session ID but no owned device.
+        if sid is None:
+            if self.role != "host" or key is not None:
+                raise RuntimeError("Missing KL720 terminal session identity")
+        elif not isinstance(sid, str) or not re.fullmatch("[0-9a-f]{32}", sid):
+            raise RuntimeError("Invalid KL720 terminal session identity")
+        if key is None:
+            if event.get("ok") is not False or self.session_id is not None:
+                raise RuntimeError("Missing KL720 terminal device identity")
+        elif type(key) is not int or key < 0:
+            raise RuntimeError("Invalid KL720 terminal device identity")
+        if ((self.session_id is not None and sid != self.session_id)
+                or (self.device_key is not None and key != self.device_key)):
+            raise RuntimeError("KL720 terminal ownership changed during the session")
+        if key is not None:
+            self.device_key = key
+        self.shutdown_owner = owner
+
     def _verify_close(self):
         frame = self._closed_frame
         if self.process.returncode != 0:
@@ -109,34 +136,29 @@ class Link:
         if (
             not frame or self._duplicate or frame.get("role") != self.role
             or frame.get("request_id") != self.last_request
-            or self.session_id is not None and frame.get("session_id") != self.session_id
         ):
             raise RuntimeError(f"Missing or inconsistent {self.role} shutdown acknowledgement")
         if frame.get("ok") is not True:
             raise RuntimeError(frame.get("error") or f"KL720 {self.role} cleanup failed")
-        key = frame.get("device_key")
-        if self.device_key is not None and key != self.device_key:
-            raise RuntimeError("KL720 shutdown device changed")
-        # A first cancellation can precede the first successful receipt. Bind
-        # that terminal result to cleanup too, including the no-lock case.
         owner = self.shutdown_owner
-        if owner is not None and (
-            not isinstance(owner, dict)
-            or owner != {"session_id": frame.get("session_id"), "device_key": key}
-            or type(owner.get("device_key")) is not type(key)
-            or (self.role == "worker" or key is not None) and not owner.get("session_id")
-        ):
+        if owner is None:
+            raise RuntimeError("Missing KL720 terminal ownership evidence")
+        # Only probe a device named by both messages. Missing fields differ
+        # from explicit nulls. In particular, True must not match device 1.
+        if any(k not in frame or type(frame[k]) is not type(v) or frame[k] != v
+               for k, v in owner.items()):
             raise RuntimeError("KL720 shutdown owner differs from the terminal result")
-        if key is not None or self.session_id is not None:
-            if type(key) is not int or key < 0 or self.root is None:
+        if self.session_id is not None and frame["session_id"] != self.session_id:
+            raise RuntimeError("KL720 shutdown session differs from the verified receipt")
+        key = frame["device_key"]
+        if key is not None:
+            if key != self.device_key or self.root is None:
                 raise RuntimeError("Missing KL720 shutdown device identity")
             from .research_usb_worker import device_lock
 
             # The child has exited. Another owner may have acquired the device.
             with device_lock(self.root, key):
                 pass
-        if owner is None:
-            raise RuntimeError("Missing KL720 terminal ownership evidence")
 
     def close(self):
         with self._closing:
@@ -179,4 +201,19 @@ def check_receipt(reply, path):
     record = json.loads(blob)
     if record.get("request_id") != reply["request_id"]:
         raise ValueError("KL720 receipt request ID mismatch")
+    # A successful message must agree with the sealed export before the
+    # current owner can be reused. The host receipt pins its transport file.
+    if "shutdown_owner" in reply:
+        owner = reply["shutdown_owner"]
+        worker = record
+        if "transport_receipt_sha256" in record:
+            data = (path.parent / "transport/receipt.json").read_bytes()
+            if hashlib.sha256(data).hexdigest() != record["transport_receipt_sha256"]:
+                raise ValueError("KL720 transport receipt changed during export")
+            worker = json.loads(data)
+        if (owner["session_id"] != record["session_id"]
+                or owner["session_id"] != worker["session_id"]
+                or worker["request_id"] != reply["request_id"]
+                or owner["device_key"] != int(str(worker["device"]["kn_number"]), 0)):
+            raise ValueError("KL720 terminal owner differs from the verified receipt")
     return record
