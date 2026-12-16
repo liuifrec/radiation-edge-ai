@@ -29,6 +29,17 @@ def _batch(folder, receipt, model, status):
     return plan, worker
 
 
+def completed_transport(folder, receipt):
+    """Authenticate a completed export before displaying verified reply counts."""
+    checked(receipt.get("transport_receipt_sha256"), "Missing KL720 transport receipt hash")
+    plan, worker = _batch(folder, receipt, receipt["model"], "complete")
+    checked(receipt["physical_execution"] is worker["physical_execution"] is True
+            and len(plan["rows"]) == len(worker["rows"])
+            and verified_start(worker, receipt) is not None,
+            "The saved KL720 reply sequence or upload evidence is invalid.")
+    return worker
+
+
 def preflight_summary(folder, receipt):
     """Only describe a no-upload check when the plan and both receipts agree."""
     model = receipt["model"]

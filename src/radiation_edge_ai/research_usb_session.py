@@ -323,6 +323,9 @@ def serve(session, stream, emit):
             # Let the parent start its close deadline before vendor teardown,
             # even when a failed or cancelled request ends the session.
             result = session.request(message, emit, close_on_failure=False)
+            # Connection may have succeeded even when the first request failed.
+            # Report actual lock ownership before attempting vendor teardown.
+            result["shutdown_owner"] = dict(session_id=session.session_id, device_key=session.owned_key)
             emit(result)
             if not result["ok"]:
                 # The request failure was delivered in the terminal frame.

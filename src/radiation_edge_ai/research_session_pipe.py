@@ -21,6 +21,7 @@ class Link:
         self.role = role
         self.root = root
         self.session_id = self.device_key = self.last_request = None
+        self.shutdown_owner = None
         self._closed_frame = None
         self._duplicate = False
         self._failure = None
@@ -69,6 +70,7 @@ class Link:
             if len(packet) > 65536:
                 raise ValueError("KL720 request is too large")
             self.last_request = message["request_id"]
+            self.shutdown_owner = None
             self.process.stdin.write(packet)
             self.process.stdin.flush()
             while True:
@@ -81,6 +83,7 @@ class Link:
                 if isinstance(event, dict) and event.get("event") == "result":
                     if event.get("request_id") != message["request_id"]:
                         raise ValueError("KL720 terminal request ID mismatch")
+                    self.shutdown_owner = event.get("shutdown_owner")
                     return event
                 if isinstance(event, dict) and "request_id" in event:
                     if event["request_id"] != message["request_id"]:
@@ -114,6 +117,16 @@ class Link:
         key = frame.get("device_key")
         if self.device_key is not None and key != self.device_key:
             raise RuntimeError("KL720 shutdown device changed")
+        # A first cancellation can precede the first successful receipt. Bind
+        # that terminal result to cleanup too, including the no-lock case.
+        owner = self.shutdown_owner
+        if owner is not None and (
+            not isinstance(owner, dict)
+            or owner != {"session_id": frame.get("session_id"), "device_key": key}
+            or type(owner.get("device_key")) is not type(key)
+            or (self.role == "worker" or key is not None) and not owner.get("session_id")
+        ):
+            raise RuntimeError("KL720 shutdown owner differs from the terminal result")
         if key is not None or self.session_id is not None:
             if type(key) is not int or key < 0 or self.root is None:
                 raise RuntimeError("Missing KL720 shutdown device identity")
@@ -122,6 +135,8 @@ class Link:
             # The child has exited. Another owner may have acquired the device.
             with device_lock(self.root, key):
                 pass
+        if owner is None:
+            raise RuntimeError("Missing KL720 terminal ownership evidence")
 
     def close(self):
         with self._closing:

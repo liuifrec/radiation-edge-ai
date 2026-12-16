@@ -192,6 +192,10 @@ def _serve():
                 result.update(ok=True, receipt=str(receipt), receipt_sha256=sha256_file(receipt))
             except Exception as exc:
                 result.update(error=str(exc), cancelled=isinstance(exc, InterruptedError))
+            result["shutdown_owner"] = (
+                transport.link.shutdown_owner if transport.link is not None
+                else dict(session_id=None, device_key=None)
+            )
             print(json.dumps(result), flush=True)
             if not result["ok"]:
                 break
@@ -202,6 +206,8 @@ def _serve():
                      session_id=transport.binding[0] if transport.binding else None)
         try:
             closed = transport.close()
+            if closed and transport.binding is None:
+                frame["session_id"] = closed["session_id"]
             frame.update(ok=True, device_key=closed["device_key"] if closed else None)
         except RuntimeError as exc:
             frame.update(error=str(exc))
@@ -216,6 +222,7 @@ class WorkspaceSession:
         self._key = None
         self._access = threading.Lock()
         self.shutdown_error = None
+        self.export_before_shutdown_error = None
         self.model = None
         self.session_id = None
         self.submissions = 0
@@ -322,7 +329,13 @@ class WorkspaceSession:
             # A late Stop during export keeps the verified files, but releases
             # the device just like an earlier cancellation. Never retry.
             if cancel_file.exists() or self.submissions >= MAX_SUBMISSIONS:
-                self._retire()
+                try:
+                    self._retire()
+                except RuntimeError:
+                    # Preserve the launcher failure and distinguish it
+                    # from a failure before the host completed this export.
+                    self.export_before_shutdown_error = Path(job.output)
+                    raise
             return 0
         except BaseException:
             if self._link is not None:

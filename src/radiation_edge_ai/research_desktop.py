@@ -14,7 +14,7 @@ from .desktop_runtime import outside_repository, sha256
 from .hardware.deployment_catalogue import NASA, RESEARCH_EXAMPLES, SPOT, catalogue
 from .research_examples import example_path, prepare_example
 from .research_resident import MAX_SUBMISSIONS, WorkspaceSession
-from .research_kl720_review import compare_example, preflight_summary
+from .research_kl720_review import compare_example, completed_transport, preflight_summary
 from .research_preferences import (
     candidate_revision, checked_runtime_paths, load_preferences, preferences_path, remember_result,
     remember_selection, save_preferences,
@@ -733,9 +733,9 @@ class Workspace:
                 self.show_input_check(folder, receipt)
                 return
             checksums = receipt.get("exports", receipt.get("outputs", {}))
+            has_diagnostics = receipt.get("status") == "failed" and receipt.get("transport_receipt_sha256")
             if (receipt.get("schema") == "research_usb_measurements_v1"
-                    and receipt.get("transport_receipt_sha256")
-                    and receipt.get("status") in ("complete", "failed")):
+                    and (receipt.get("status") == "complete" or has_diagnostics)):
                 timing = physical_timings(folder, receipt, launcher=launcher)
                 if receipt["status"] == "complete":
                     try:
@@ -783,6 +783,7 @@ class Workspace:
             evidence = "recorded file hashes" if checksums else "original runner files • review provenance"
             self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
             self.remember_review(folder)
+            return True
         except (OSError, ValueError, KeyError, TypeError, StopIteration) as exc:
             self.error(str(exc))
 
@@ -934,7 +935,13 @@ class Workspace:
                             self.status.set("KL720 stopped and released. Start a new batch when ready.")
                     else:
                         if self.job.hardware_requested and (self.result_dir / "receipt.json").is_file():
-                            self.review(self.result_dir, launcher=rec)
+                            opened = self.review(self.result_dir, launcher=rec)
+                            if (opened and self.session.shutdown_error
+                                    and self.session.export_before_shutdown_error == self.result_dir):
+                                self.progress.set(100)
+                                self.status.set("Export saved • KL720 shutdown unverified • "
+                                                f"Check the device and restart the workspace • {self.result_dir}")
+                                continue
                         reason = rec.get("error") or "See Runtime and log."
                         for receipt in ("transport/receipt.json", "receipt.json"):
                             file = self.result_dir / receipt
@@ -969,15 +976,13 @@ class Workspace:
 
 def physical_timings(folder, receipt, *, launcher=None):
     """Show only timings actually recorded by the host or its authenticated worker."""
-    path = folder / "transport" / "receipt.json"
-    if sha256(path) != receipt["transport_receipt_sha256"]:
-        raise ValueError("The USB timing receipt differs from its recorded hash.")
-    worker = json.loads(path.read_bytes())
     if receipt.get("status") == "complete":
-        from .research_session_proof import upload_verified
-
-        if not upload_verified(worker, receipt):
-            raise ValueError("The saved KL720 reply sequence or upload evidence is invalid.")
+        worker = completed_transport(folder, receipt)
+    else:
+        path = folder / "transport" / "receipt.json"
+        if sha256(path) != receipt["transport_receipt_sha256"]:
+            raise ValueError("The USB timing receipt differs from its recorded hash.")
+        worker = json.loads(path.read_bytes())
     rows = worker["rows"]
     submitted = worker.get("submitted", receipt.get("submitted"))
     startup_ms = launch_ms = None

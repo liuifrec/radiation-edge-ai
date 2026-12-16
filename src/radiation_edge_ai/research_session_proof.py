@@ -39,12 +39,12 @@ def _replies(worker, start, *, resident):
 
 def upload_verified(worker, receipt=None):
     """Check one job's upload and reply evidence. This does not audit prior jobs."""
+    counters = ("submitted", "replies_received", "verified_replies")
     try:
         if "session_id" not in worker:
             records = (worker,) if receipt is None else (worker, receipt)
             if not all(_one_shot(record) for record in records):
                 return False
-            counters = ("submitted", "replies_received", "verified_replies")
             if "rows" not in worker:
                 # A standalone upload check can precede inference.
                 return receipt is None and not any(k in worker for k in counters)
@@ -86,9 +86,12 @@ def upload_verified(worker, receipt=None):
             and _replies(worker, start, resident=True)
             and (
                 receipt is None
-                or all(
-                    type(receipt[k]) is type(worker[k]) and receipt[k] == worker[k]
-                    for k in SESSION_FIELDS
+                or (
+                    all(
+                        type(receipt[k]) is type(worker[k]) and receipt[k] == worker[k]
+                        for k in SESSION_FIELDS
+                    )
+                    and all(_counter(receipt[k], count) for k in counters if k in receipt)
                 )
             )
         )
