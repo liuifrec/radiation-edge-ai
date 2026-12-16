@@ -47,6 +47,32 @@ Choose a CPU backend explicitly for a CPU batch. **Stop after current image** pr
 
 Each pipeline remembers its input location, input mode and selected backend between sessions. Restoring these selections does not start inference. **Measurements → Recent results → Open selected** reopens one of the ten most recent result directories. **Settings** can save paths to existing NASA, DNAi, Spotiflow and Kneron PLUS Python interpreters. Select **Save and refresh** after changing them. A missing explicitly configured interpreter is reported rather than replaced with another runtime. The permanent application uses `config/research_workspace.json` under the data root. A staged development candidate starts from those preferences and saves to `config/research_workspace-<commit>.json`. To reopen results from another revision, choose **Open result folder…**. Scientific settings and receipts remain separate.
 
+### Audit saved KL720 sessions
+
+In **Measurements → Verify session**, select saved KL720 batches from Recent results. Use Ctrl or Shift for multiple selections, or **Add folder…** for older or relocated batches. Include the original upload. Choose **Verify selected**. The check runs in the background and shows the upload, reuses, reply ranges and any problem folders. **Remove from list** only changes this dialog. You can close it during a check without changing the current result or running inference.
+
+From a checkout with the development dependencies, pass the individual batch directories to the read-only auditor. Include the first batch that loaded the model and all subsequent batches you want to check. You can supply folders in any order and include several sessions.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+python -B -m radiation_edge_ai.cli verify-session .\batch-1 .\batch-2 .\batch-3
+```
+
+With the CLI installed, use `radedge verify-session` with the same arguments. Add `--json` for machine-readable results, receipt digests and reply ranges. No KL720, PLUS installation or original image directory is needed. The audit reads the saved exports in place.
+
+- **Verified** means the supplied history is consistent from the upload through its last supplied reply. A one-shot export stands alone. One DNAi field counts as one image and nine tensors. A batch can contain several images.
+- **Incomplete** means a file or an earlier reply range is missing. Include the missing folders and run the audit again.
+- **Contradictory** means records conflict, such as two jobs claiming the same request or a changed array. Preserve the original folders and inspect the reported job and field.
+
+**History and cleanup are separate.** A resident session with completed exports writes `session-close.json` alongside its first successful batch on retirement. It records the reason, last request, ordered receipt hashes and observed shutdown checks. Keep that folder with the rest of the session. The close record can expose an omitted final export even when the supplied replies are contiguous. Stop or failure can leave a last request without an export.
+
+- **Verified cleanup** records an authenticated close, process tree exit, reader termination and a free device lock at shutdown. This cannot establish current device availability.
+- **Unverified cleanup** means shutdown was not confirmed. Check the device and Runtime and log before reuse. Successful exports can still be inspected.
+- **Unknown cleanup** means no usable close evidence. Older exports, one-shot jobs and still-open sessions normally have no record. No record is written without a successful export. A moved folder, an existing record or a filesystem without hard links can prevent publication. Check the log. Without the record, the audit cannot establish that later jobs were included.
+- **Mixed** means the selections have different cleanup outcomes. Read each session and error.
+
+The CLI returns 3 for incomplete or contradictory history or any unverified shutdown. Consistent legacy records can pass with unknown cleanup. Counts exclude damaged jobs. Checks cover recorded hashes, reply order, registration, session identity and table consistency. They do not rerun inference or biological analysis. Independently trusted receipt hashes are needed to detect a fully rewritten set of records.
+
 ### Keep one model loaded for a batch
 
 Choose **Research inputs** and **KL720 USB**. Put inputs for one pipeline in the same supported manifest or folder and launch one job. The first job in a session uploads the NEF once. Compatible later jobs verify the loaded model and record zero additional uploads. With multiple tensors, the worker can prepare one ahead while the device handles the preceding request. A single DNAi field contains nine windows.

@@ -1,5 +1,6 @@
 """Exercise nested process teardown with real pipes and a private synthetic lock."""
 
+import hashlib
 import io
 import json
 import os
@@ -156,6 +157,20 @@ def _workspace(root, monkeypatch, case, fault="none"):
     return key, owner, host, submit
 
 
+def _assert_one_export(root, host, *, reason, verified):
+    folder = root / "first"
+    original = (folder / "receipt.json").read_bytes()
+    receipt = json.loads(original)
+    close = json.loads((folder / "session-close.json").read_bytes())
+    assert close["session_id"] == receipt["session_id"]
+    assert close["reason"] == reason and close["last_request_id"] == host.last_request
+    assert close["exports"] == [dict(request_id=receipt["request_id"],
+                                     receipt_sha256=hashlib.sha256(original).hexdigest())]
+    assert close["observations"] == host.shutdown_observations
+    assert close["cleanup"] == ("verified" if verified else "unverified")
+    assert all(close["observations"].values()) is verified
+
+
 @pytest.mark.parametrize("case", [
     "normal", "slow", "disconnect_error", "missing", "stale", "wrong_request", "stalled", "host_exit",
 ])
@@ -171,6 +186,7 @@ def test_nested_shutdown(tmp_path, monkeypatch, case):
             monkeypatch.setattr(pipe, "HOST_CLOSE_SECONDS", 0.6)
         success = case in ("normal", "slow")
         assert Workspace.release_session(ui) is success
+        _assert_one_export(tmp_path, host, reason="release", verified=success)
         assert not owner.active and not owner.needs_close
         assert host.process.poll() is not None and not host._reader.is_alive()
         with device_lock(tmp_path, key):
@@ -180,6 +196,8 @@ def test_nested_shutdown(tmp_path, monkeypatch, case):
             assert not owner.shutdown_error and (tmp_path / "disconnected").exists()
         else:
             assert owner.shutdown_error
+            assert not host.shutdown_observations["close_authenticated"]
+            assert not host.shutdown_observations["lock_free"]
             ui.session_text.set.assert_called_with("KL720 shutdown unverified")
             if case == "stalled":
                 assert "forced cleanup" in owner.shutdown_error
@@ -267,6 +285,14 @@ def test_shutdown_after_failed_request(tmp_path, monkeypatch, case, fault):
             assert receipt["device_connections"] == receipt["model_uploads"] == int(acquired and not warm)
             assert receipt["session_submitted"] == int(warm)
         assert (tmp_path / "disconnected").exists() is acquired
+        # A failed request is the terminal request, never a completed export.
+        assert not (tmp_path / "failed/session-close.json").exists()
+        if warm:
+            # The workspace cannot accept a cancellation from a host result
+            # without terminal ownership. It retires for protocol failure.
+            stop = cancelled and fault != "host-missing-owner"
+            _assert_one_export(tmp_path, host, reason="stop" if stop else "failure", verified=fault == "none")
+            assert host.last_request != json.loads((tmp_path / "first/receipt.json").read_bytes())["request_id"]
         assert not owner.active and not owner.needs_close
         # A protocol rejection must not pass this test by crashing the host.
         assert host.process.poll() == 0 and not host._reader.is_alive()
@@ -274,6 +300,9 @@ def test_shutdown_after_failed_request(tmp_path, monkeypatch, case, fault):
             pass  # Cleanup really finished, even when the protocol proof was invalid.
         if fault == "none":
             assert not owner.shutdown_error
+            assert host.shutdown_observations == dict(
+                process_tree_exited=True, reader_stopped=True, close_authenticated=True, lock_free=acquired,
+            )
         else:
             assert owner.shutdown_error
             ui = Mock(session=owner)
@@ -322,6 +351,121 @@ def test_no_ownership_claim_on_first_lock_conflict(tmp_path, monkeypatch):
     assert frames[-1]["ok"] and frames[-1]["device_key"] is None
 
 
+@pytest.mark.parametrize("role", ["host", "worker"])
+@pytest.mark.parametrize("order", ["valid", "early", "warm_early"])
+def test_terminal_precedes_correlated_close(tmp_path, role, order):
+    # One flush can deliver both frames before request() consumes the result.
+    # Only their wire order, not the timing of close() or _bind_owner(), matters.
+    code = """
+import json, sys
+for line in sys.stdin:
+    msg = json.loads(line)
+    owner = msg['shutdown_owner']
+    result = json.dumps(dict(msg, event='result', ok=msg['warmup']))
+    if msg['warmup']:
+        print(result, flush=True)
+        continue
+    close = json.dumps(dict(event='closed', role=msg['role'], request_id=msg['request_id'], ok=True, **owner))
+    frames = [close, result] if msg['early'] else [result, close]
+    print(*frames, sep='\\n', flush=True)
+    break
+"""
+    link = pipe.Link([sys.executable, "-Bu", "-c", code], role=role, root=tmp_path)
+    owner = dict(session_id=uuid4().hex, device_key=uuid4().int)
+
+    def send(warmup):
+        msg = dict(request_id=uuid4().hex, role=role, shutdown_owner=owner,
+                   warmup=warmup, early=order != "valid")
+        return link.request(msg, lambda _: None, timeout=5)
+
+    if order == "warm_early":
+        assert send(True)["ok"]
+    if order == "valid":
+        assert send(False)["ok"] is False
+        assert link.close()["ok"]
+    else:
+        with pytest.raises(RuntimeError, match="before.*terminal"):
+            send(False)
+        with pytest.raises(RuntimeError, match="before.*terminal"):
+            link.close()
+    assert link.process.poll() == 0 and not link._reader.is_alive()
+    assert link.shutdown_observations == dict(
+        process_tree_exited=True, reader_stopped=True,
+        close_authenticated=order == "valid", lock_free=order == "valid",
+    )
+
+
+@pytest.mark.parametrize("role", ["host", "worker"])
+@pytest.mark.parametrize("fault", ["duplicate_result", "result_after_close", "stale_close"])
+def test_conflicting_terminals_poison_shutdown(tmp_path, role, fault):
+    code = """
+import json, sys
+msg = json.loads(input())
+owner = msg['shutdown_owner']
+result = dict(msg, event='result', ok=True)
+print(json.dumps(result), flush=True)
+# This second frame contradicts the owner but preserves the first request ID.
+extra = dict(result, ok=False, shutdown_owner=dict(owner, device_key=owner['device_key'] ^ 1))
+close = dict(event='closed', role=msg['role'], request_id=msg['request_id'], ok=True, **owner)
+if msg['fault'] == 'stale_close':
+    input()  # Previous request's close arrives while the next request waits.
+    print(json.dumps(close), flush=True)
+    sys.stdin.read()  # Stay alive until Link rejects the stale acknowledgement.
+else:
+    frames = (extra, close) if msg['fault'] == 'duplicate_result' else (close, extra)
+    for frame in frames:
+        print(json.dumps(frame), flush=True)
+"""
+    link = pipe.Link([sys.executable, "-Bu", "-c", code], role=role, root=tmp_path)
+    owner = {"session_id": uuid4().hex, "device_key": uuid4().int}
+    msg = {"request_id": uuid4().hex, "role": role, "shutdown_owner": owner, "fault": fault}
+    assert link.request(msg, lambda _: None, timeout=5)["ok"]
+    if fault == "stale_close":
+        with pytest.raises(RuntimeError, match="before.*terminal"):
+            link.request(dict(msg, request_id=uuid4().hex), lambda _: None, timeout=2)
+    expected = {
+        "duplicate_result": "Duplicate KL720 terminal result",
+        "result_after_close": "terminal result arrived after close",
+        "stale_close": "before its terminal result",
+    }
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match=f"Unverified KL720 shutdown.*{expected[fault]}"):
+            link.close()
+    assert link.process.poll() == 0 and not link._reader.is_alive() and not link.alive
+    assert link.shutdown_observations == {
+        "process_tree_exited": True, "reader_stopped": True, "close_authenticated": False, "lock_free": False,
+    }
+
+
+@pytest.mark.parametrize("role", ["host", "worker"])
+@pytest.mark.parametrize("fault", ["result_type", "ok", "device_key"])
+def test_ambiguous_frames_never_confirm_shutdown(tmp_path, role, fault):
+    code = """
+import json, sys
+msg = json.loads(input())
+fault = msg['fault']
+owner = msg['shutdown_owner']
+print(json.dumps(dict(msg, event='result', ok='false' if fault == 'result_type' else True)), flush=True)
+sys.stdin.read()
+close = json.dumps(dict(event='closed', role=msg['role'], request_id=msg['request_id'], ok=True, **owner))
+if fault != 'result_type':
+    close = json.dumps({fault: False})[:-1] + ',' + close[1:]
+print(close, flush=True)
+"""
+    link = pipe.Link([sys.executable, "-Bu", "-c", code], role=role, root=tmp_path)
+    owner = {"session_id": uuid4().hex, "device_key": uuid4().int}
+    msg = {"request_id": uuid4().hex, "role": role, "shutdown_owner": owner, "fault": fault}
+    if fault == "result_type":
+        with pytest.raises(RuntimeError, match="boolean"):
+            link.request(msg, lambda _: None, timeout=5)
+    else:
+        assert link.request(msg, lambda _: None, timeout=5)["ok"]
+    with pytest.raises(RuntimeError, match="Unverified KL720 shutdown"):
+        link.close()
+    assert link.process.poll() == 0 and not link._reader.is_alive()
+    assert not link.shutdown_observations["close_authenticated"]
+
+
 def test_lock_reacquired_by_another_owner_is_not_available(tmp_path):
     key = uuid4().int
     code = (
@@ -335,6 +479,9 @@ def test_lock_reacquired_by_another_owner_is_not_available(tmp_path):
     with device_lock(tmp_path, key):
         with pytest.raises(RuntimeError, match="already owned"):
             link.close()
+    assert link.shutdown_observations == dict(
+        process_tree_exited=True, reader_stopped=True, close_authenticated=True, lock_free=False,
+    )
     with pytest.raises(RuntimeError, match="already owned"):
         link.close()  # A later free lock cannot retroactively verify this shutdown.
 

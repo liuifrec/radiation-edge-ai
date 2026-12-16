@@ -5,6 +5,22 @@ import json
 import re
 
 
+def read_json(blob):
+    """Reject ambiguous evidence before comparing any reported values."""
+    def unique(pairs):
+        record = {}
+        for key, value in pairs:
+            if key in record:
+                raise ValueError(f"Duplicate JSON key: {key}")
+            record[key] = value
+        return record
+
+    def invalid(value):
+        raise ValueError(f"Invalid JSON number: {value}")
+
+    return json.loads(blob, object_pairs_hook=unique, parse_constant=invalid)
+
+
 def _counter(value, expected):
     # Python compares False and 0 (and True and 1) as equal.
     return type(value) is int and value == expected

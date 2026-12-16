@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 from .research_child import WindowsChild, finish, spawn
+from .research_session_proof import read_json
 
 # Allow the outer link to observe even a failed inner cleanup and its diagnostics.
 WORKER_CLOSE_SECONDS = 15
@@ -24,7 +25,13 @@ class Link:
         self.session_id = self.device_key = self.last_request = None
         self.shutdown_owner = None
         self._closed_frame = None
-        self._duplicate = False
+        self._frame_lock = threading.Lock()
+        self._last_result = self._protocol_error = None
+        # Record only checks that actually passed. No lock probe is possible
+        # for a request that never acquired a device.
+        self.shutdown_observations = dict(
+            process_tree_exited=False, reader_stopped=False, close_authenticated=False, lock_free=False,
+        )
         self._failure = None
         self._lines = queue.Queue(maxsize=32)
         self._stop = threading.Event()
@@ -34,6 +41,38 @@ class Link:
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
+    def _consume_close(self, event):
+        """Check terminal order at read time. Only a correlated close stays off the queue."""
+        token = event.get("request_id")
+        with self._frame_lock:
+            if self.role is None:
+                if event["event"] == "closed":
+                    self._closed_frame = event
+                    return True
+                return False
+            if event["event"] == "result":
+                if type(event.get("ok")) is not bool:
+                    error = "KL720 result requires a boolean ok"
+                elif self._closed_frame is not None:
+                    error = "KL720 terminal result arrived after close"
+                elif token is not None and token == self._last_result:
+                    error = "Duplicate KL720 terminal result"
+                elif token is None or token != self.last_request:
+                    error = "KL720 terminal request ID mismatch"
+                else:
+                    self._last_result = token
+                    return False
+            elif self._closed_frame is not None:
+                error = f"Duplicate {self.role} shutdown acknowledgement"
+            else:
+                self._closed_frame = event
+                if token is not None and token == self._last_result == self.last_request:
+                    return True
+                # Queue a stale close too, so the outstanding request wakes up.
+                error = "KL720 close arrived before its terminal result"
+            self._protocol_error = self._protocol_error or error
+            return False
+
     def _read(self):
         # Continue draining diagnostics after EOF on stdin. The final frame can
         # arrive before close() if a request failed or was cancelled.
@@ -41,12 +80,17 @@ class Link:
             while True:
                 line = stream.readline(1 << 20)
                 try:
-                    event = json.loads(line)
-                except (ValueError, UnicodeError):
-                    event = None
-                if isinstance(event, dict) and event.get("event") == "closed":
-                    self._duplicate |= self._closed_frame is not None
-                    self._closed_frame = event
+                    event = read_json(line)
+                except (json.JSONDecodeError, UnicodeError):
+                    event = None  # PLUS may also print non-JSON diagnostics.
+                except (ValueError, RecursionError) as exc:
+                    # A syntactically valid but ambiguous object must never
+                    # become a second, silently ignored terminal frame.
+                    with self._frame_lock:
+                        self._protocol_error = self._protocol_error or f"Invalid KL720 JSON frame: {exc}"
+                    event = RuntimeError(self._protocol_error)
+                if (isinstance(event, dict) and event.get("event") in ("result", "closed")
+                        and self._consume_close(event)):
                     continue
                 while not self._stop.is_set():
                     try:
@@ -59,19 +103,25 @@ class Link:
 
     @property
     def alive(self):
-        return not self._stop.is_set() and self.process.poll() is None
+        return (not self._stop.is_set() and not self._protocol_error
+                and (self.role is None or self._closed_frame is None) and self.process.poll() is None)
 
     def request(self, message, emit, *, timeout=300):
         if not self._busy.acquire(blocking=False):
             raise RuntimeError("KL720 already has a request in progress")
         try:
-            if not self.alive:
-                raise RuntimeError("KL720 child exited. Review the failed job before restarting.")
             packet = (json.dumps(message, allow_nan=False) + "\n").encode("ascii")
             if len(packet) > 65536:
                 raise ValueError("KL720 request is too large")
-            self.last_request = message["request_id"]
-            self.shutdown_owner = None
+            # Atomically admit a request or observe the previous close. Never
+            # hold the lock across pipe I/O.
+            with self._frame_lock:
+                if self._protocol_error:
+                    raise RuntimeError(self._protocol_error)
+                if not self.alive:
+                    raise RuntimeError("KL720 child exited. Review the failed job before restarting.")
+                self.last_request = message["request_id"]
+                self.shutdown_owner = None
             self.process.stdin.write(packet)
             self.process.stdin.flush()
             while True:
@@ -79,12 +129,18 @@ class Link:
                     line, event = self._lines.get(timeout=timeout)
                 except queue.Empty:
                     raise TimeoutError("KL720 worker stopped responding") from None
+                if isinstance(event, RuntimeError):
+                    raise event
                 if not line:
                     raise RuntimeError("KL720 worker exited without a correlated reply")
+                if isinstance(event, dict) and event.get("event") == "closed":
+                    raise RuntimeError("KL720 close arrived before its terminal result")
                 if isinstance(event, dict) and event.get("event") == "result":
                     if event.get("request_id") != message["request_id"]:
                         raise ValueError("KL720 terminal request ID mismatch")
                     if self.role is not None:
+                        if type(event.get("ok")) is not bool:
+                            raise RuntimeError("KL720 result requires a boolean ok")
                         self._bind_owner(event)
                     return event
                 if isinstance(event, dict) and "request_id" in event:
@@ -133,8 +189,10 @@ class Link:
             raise RuntimeError(f"KL720 child exited with code {self.process.returncode}")
         if self.role is None:
             return
+        if self._protocol_error:
+            raise RuntimeError(self._protocol_error)
         if (
-            not frame or self._duplicate or frame.get("role") != self.role
+            not frame or frame.get("role") != self.role
             or frame.get("request_id") != self.last_request
         ):
             raise RuntimeError(f"Missing or inconsistent {self.role} shutdown acknowledgement")
@@ -151,14 +209,16 @@ class Link:
         if self.session_id is not None and frame["session_id"] != self.session_id:
             raise RuntimeError("KL720 shutdown session differs from the verified receipt")
         key = frame["device_key"]
+        if key is not None and (key != self.device_key or self.root is None):
+            raise RuntimeError("Missing KL720 shutdown device identity")
+        self.shutdown_observations["close_authenticated"] = True
         if key is not None:
-            if key != self.device_key or self.root is None:
-                raise RuntimeError("Missing KL720 shutdown device identity")
             from .research_usb_worker import device_lock
 
             # The child has exited. Another owner may have acquired the device.
             with device_lock(self.root, key):
                 pass
+            self.shutdown_observations["lock_free"] = True
 
     def close(self):
         with self._closing:
@@ -175,9 +235,12 @@ class Link:
                     timeout = WORKER_CLOSE_SECONDS if worker else HOST_CLOSE_SECONDS
                     try:
                         finish(self.process, timeout, worker=worker)
+                        self.shutdown_observations["process_tree_exited"] = self.process.returncode == 0
                     finally:
                         self._reader.join(timeout=1)
-                    if self._reader.is_alive():
+                        stopped = not self._reader.is_alive()
+                        self.shutdown_observations["reader_stopped"] = stopped
+                    if not stopped:
                         raise RuntimeError("KL720 child output did not close")
                     self._verify_close()
                 except Exception as exc:
@@ -198,7 +261,7 @@ def check_receipt(reply, path):
     blob = path.read_bytes()
     if hashlib.sha256(blob).hexdigest() != reply.get("receipt_sha256"):
         raise ValueError("KL720 worker receipt digest mismatch")
-    record = json.loads(blob)
+    record = read_json(blob)
     if record.get("request_id") != reply["request_id"]:
         raise ValueError("KL720 receipt request ID mismatch")
     # A successful message must agree with the sealed export before the
@@ -210,7 +273,7 @@ def check_receipt(reply, path):
             data = (path.parent / "transport/receipt.json").read_bytes()
             if hashlib.sha256(data).hexdigest() != record["transport_receipt_sha256"]:
                 raise ValueError("KL720 transport receipt changed during export")
-            worker = json.loads(data)
+            worker = read_json(data)
         if (owner["session_id"] != record["session_id"]
                 or owner["session_id"] != worker["session_id"]
                 or worker["request_id"] != reply["request_id"]
