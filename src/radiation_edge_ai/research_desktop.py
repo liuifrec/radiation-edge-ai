@@ -15,6 +15,7 @@ from .desktop_runtime import outside_repository, sha256
 from .hardware.deployment_catalogue import NASA, RESEARCH_EXAMPLES, SPOT, catalogue
 from .research_examples import example_path, prepare_example
 from .research_resident import MAX_SUBMISSIONS, WorkspaceSession
+from .research_session_proof import read_json
 from .research_kl720_review import compare_example, completed_transport, preflight_summary
 from .research_preferences import (
     candidate_revision, checked_runtime_paths, load_preferences, preferences_path, remember_result,
@@ -40,6 +41,7 @@ class Workspace:
         self._submission = self._stop_requested = None
         self.figures = {}
         self.session = WorkspaceSession()
+        self._close_warning = None
         self.keep_loaded = tk.BooleanVar(value=True)
         self.session_text = tk.StringVar(value="KL720 released")
         revision = candidate_revision()
@@ -149,6 +151,8 @@ class Workspace:
         self.recent_box = ttk.Combobox(recent_bar, textvariable=self.recent, state="readonly")
         self.recent_box.pack(side="left", fill="x", expand=True, padx=6)
         ttk.Button(recent_bar, text="Open selected", command=self.open_recent).pack(side="left")
+        self.verify_session = ttk.Button(recent_bar, text="Verify session", command=self.audit_session)
+        self.verify_session.pack(side="left", padx=(6, 0))
         self.update_recents()
         self.timing = ttk.Label(results, wraplength=950, justify="left")
         self.timing.pack(fill="x", pady=3)
@@ -250,7 +254,13 @@ class Workspace:
             self.status.set(message)
             return False
 
-    def release_session(self):
+    def report_close_warning(self):
+        warning = self.session.close_record_error
+        if warning and warning != self._close_warning:
+            self.note(warning)
+        self._close_warning = warning
+
+    def release_session(self, reason="release"):
         """Finish teardown before a model switch, scan or window close can proceed."""
         import tkinter as tk
 
@@ -263,7 +273,7 @@ class Workspace:
 
             def retire():
                 try:
-                    self.session.close()
+                    self.session.close(reason)
                 except Exception as exc:
                     errors.append(str(exc) or "Unverified KL720 shutdown")
 
@@ -302,12 +312,16 @@ class Workspace:
             if errors:
                 self.session.shutdown_error = errors[0]
                 self.note(errors[0])
+        self.report_close_warning()
         if self.session.shutdown_error:
             self.session_text.set("KL720 shutdown unverified")
             self.status.set(f"{self.session.shutdown_error} • Check the device and restart the workspace.")
             self.start.configure(state="disabled")
             return False
-        self.session_text.set("KL720 released")
+        message = "KL720 released"
+        if self.session.close_record_error:
+            message += " • Close record unavailable. See Runtime and log."
+        self.session_text.set(message)
         return True
 
     def selected(self, event=None):
@@ -362,7 +376,10 @@ class Workspace:
         self.keep.configure(state="normal" if physical_batch and not self.busy else "disabled")
         if not self.busy:
             if not (physical_batch and self.keep_loaded.get() and self.session.model == self.current):
-                self.release_session()
+                if self.session.model and self.session.model != self.current:
+                    self.release_session("model_change")
+                else:
+                    self.release_session("keep_disabled" if physical_batch else "configuration_change")
             elif self.session.active:
                 self.release.configure(state="normal")
                 self.session_text.set(f"Loaded {self.model.get()} | session {self.session.session_id[:8]} "
@@ -458,6 +475,11 @@ class Workspace:
         if self.recent.get() not in self.preferences["recent_results"]:
             self.recent.set(next(iter(self.preferences["recent_results"]), ""))
 
+    def audit_session(self):
+        from .research_session_dialog import show_session_audit
+
+        return show_session_audit(self.root, tuple(self.preferences["recent_results"]), self.recent.get())
+
     def open_recent(self):
         if not self.recent.get():
             return
@@ -493,7 +515,7 @@ class Workspace:
     def scan(self):
         if self.busy or self.scanning:
             return
-        if not self.release_session():
+        if not self.release_session("refresh"):
             return
         self.scanning = True
         self.refresh.configure(state="disabled")
@@ -744,7 +766,7 @@ class Workspace:
                 or hashlib.sha256(raw).hexdigest() != self.session.export_digest
             ):
                 raise ValueError("The completed KL720 export receipt changed after verification.")
-            receipt = json.loads(raw) if raw is not None else {}
+            receipt = read_json(raw) if raw is not None else {}
             if not isinstance(receipt, dict):
                 raise ValueError("Invalid result receipt.")
             if receipt.get("status") == "offline_preflight" and receipt.get("schema") == "research_usb_measurements_v1":
@@ -768,6 +790,25 @@ class Workspace:
                     if (not isinstance(checksums, dict) or not checksums.get("measurements.csv")
                             or not (folder / "measurements.csv").is_file()):
                         raise ValueError("Missing KL720 measurement table or its recorded hash.")
+                    if self.session.shutdown_error and self.session.export_path == folder:
+                        # Only assure the operator that an export survived a failed
+                        # retirement after checking its cases and secondary files.
+                        from .research_kl720_review import completed_batch
+                        from .research_session_audit import verify_outputs
+
+                        plan, worker = completed_batch(folder, receipt, receipt["model"])
+                        verify_outputs(folder.resolve(), receipt, plan, worker)
+                    else:
+                        # Ordinary submissions need no additional scan of the cases.
+                        # The primary table is checked just before display below.
+                        for name, digest in checksums.items():
+                            if name == "measurements.csv":
+                                continue
+                            if name != "sample_measurements.csv":
+                                raise ValueError(f"Unexpected KL720 output: {name}")
+                            summary = (folder / name).resolve(strict=True)
+                            if folder.resolve() not in summary.parents or sha256(summary) != digest:
+                                raise ValueError(f"Changed KL720 output: {name}")
                     try:
                         comparison = compare_example(folder, receipt, self.data)
                     except (OSError, KeyError, ValueError, TypeError, IndexError) as exc:
@@ -814,7 +855,8 @@ class Workspace:
             self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
             self.remember_review(folder)
             return True
-        except (OSError, ValueError, KeyError, TypeError, StopIteration, AttributeError, IndexError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, StopIteration, AttributeError,
+                IndexError, OverflowError, csv.Error, RuntimeError) as exc:
             self.error(str(exc))
 
     def show_overlay(self):
@@ -926,12 +968,13 @@ class Workspace:
                 self._submission = self._stop_requested = self.cancel_path = None
                 self.cancel.configure(state="disabled")
                 if stopped and self.session.active and (not origin or origin[1] == self.session.session_id):
-                    self.release_session()
+                    self.release_session("stop")
                 self.busy = False
                 self.refresh.configure(state="normal")
                 for box in self.selectors:
                     box.configure(state="readonly")
                 self.selected()
+                self.report_close_warning()
                 if kind == "comparison":
                     self.review(value)
                 elif kind == "done":
@@ -953,7 +996,7 @@ class Workspace:
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
                         opened = self.review(self.result_dir, launcher=rec)
-                        if stopped and opened:
+                        if stopped and (opened or self.session.shutdown_error):
                             self.status.set(f"{self.status.get()} • {self.session_text.get()}")
                     elif rec["exit_code"] == 130:
                         self.review(self.result_dir)
@@ -964,12 +1007,14 @@ class Workspace:
                         else:
                             self.status.set("KL720 stopped and released. Start a new batch when ready.")
                     else:
-                        if self.job.hardware_requested and (self.result_dir / "receipt.json").is_file():
+                        unverified = self.session.shutdown_error and self.session.export_path == self.result_dir
+                        if self.job.hardware_requested and (unverified or (self.result_dir / "receipt.json").is_file()):
                             opened = self.review(self.result_dir, launcher=rec)
-                            if (opened and self.session.shutdown_error
-                                    and self.session.export_path == self.result_dir):
-                                self.progress.set(100)
-                                self.status.set("Export saved • KL720 shutdown unverified • "
+                            if unverified:
+                                if opened:
+                                    self.progress.set(100)
+                                outcome = "Export saved" if opened else "Export could not be verified"
+                                self.status.set(f"{outcome} • KL720 shutdown unverified • "
                                                 f"Check the device and restart the workspace • {self.result_dir}")
                                 continue
                         reason = rec.get("error") or "See Runtime and log."
@@ -977,7 +1022,8 @@ class Workspace:
                             file = self.result_dir / receipt
                             if file.is_file():
                                 try:
-                                    details = json.loads(file.read_bytes()).get("error")
+                                    saved = json.loads(file.read_bytes())
+                                    details = saved.get("error") if isinstance(saved, dict) else None
                                 except (ValueError, OSError):
                                     continue
                                 if details:
@@ -988,7 +1034,7 @@ class Workspace:
                 else:
                     self.error(value)
         if not self.busy and self.session.model and not self.session.active:
-            if self.release_session():
+            if self.release_session("host_exit"):
                 self.status.set("KL720 host exited. Check the device before starting a new run.")
         self._poll_id = self.root.after(100, self.poll)
 
@@ -997,7 +1043,7 @@ class Workspace:
             self.status.set("A job is active. Use Stop when available or wait for the guarded runner to finish.")
         else:
             self.remember_current()
-            if not self.release_session():
+            if not self.release_session("workspace_exit"):
                 from tkinter import messagebox
                 messagebox.showwarning("KL720 shutdown unverified", self.status.get(), parent=self.root)
             self.root.after_cancel(self._poll_id)

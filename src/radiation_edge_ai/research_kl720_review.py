@@ -1,9 +1,8 @@
 """Review KL720 input checks and compare named examples with recorded physical runs."""
 import hashlib
-import json
 from pathlib import Path
 
-from .research_session_proof import verified_start
+from .research_session_proof import read_json, verified_start
 from .efficiency_reference import channels, checked, endpoint, verify_case
 from .hardware.deployment_catalogue import DNAI, RESEARCH_EXAMPLES, catalogue
 
@@ -13,7 +12,7 @@ def _record(folder, name, digest):
     checked(folder.resolve() in path.parents, "KL720 record escapes its result folder")
     blob = path.read_bytes()
     checked(hashlib.sha256(blob).hexdigest() == digest, f"KL720 record changed: {name}")
-    record = json.loads(blob)
+    record = read_json(blob)
     checked(isinstance(record, dict), f"Invalid KL720 record: {name}")
     return record
 

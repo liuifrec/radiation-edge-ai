@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 from uuid import uuid4
 
+from .research_session_close import save_close
 from .research_session_pipe import Link, check_receipt
 
 BATCH = "radiation_edge_ai.research_usb_batch"
@@ -222,6 +223,8 @@ class WorkspaceSession:
         self._key = None
         self._access = threading.Lock()
         self.shutdown_error = None
+        self.close_record_error = None
+        self._exports = []
         self.export_path = self.export_digest = None
         self.model = None
         self.session_id = None
@@ -235,24 +238,33 @@ class WorkspaceSession:
     def needs_close(self):
         return self._link is not None
 
-    def _retire(self):
+    def _retire(self, reason):
         if self.shutdown_error:
             raise RuntimeError(self.shutdown_error)
-        link = self._link
+        link, session_id = self._link, self.session_id
+        exports, self._exports = self._exports, []
         self._link = self._key = self.model = self.session_id = None
         self.submissions = 0
         if link is not None:
+            self.close_record_error = None
             try:
                 link.close()
             except Exception as exc:
                 self.shutdown_error = str(exc) or "Unverified KL720 shutdown"
                 raise RuntimeError(self.shutdown_error) from exc
+            finally:
+                if exports:
+                    try:
+                        save_close(exports, session_id, link, reason, self.shutdown_error)
+                    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+                        # Recording is independent of the observed cleanup verdict.
+                        self.close_record_error = f"Session close record was not saved: {exc}"
 
-    def close(self):
+    def close(self, reason="release"):
         if not self._access.acquire(blocking=False):
             raise RuntimeError("Stop the current job before releasing the KL720")
         try:
-            self._retire()
+            self._retire(reason)
         finally:
             self._access.release()
 
@@ -300,7 +312,7 @@ class WorkspaceSession:
                 )),
             )
             if self._key != key:
-                self._retire()
+                self._retire("configuration_change")
             if self._link is None:
                 write(b'{"event":"kl720_stage","message":"Starting the scientific host."}\n')
                 self._link = self._start(job, repo, env)
@@ -310,7 +322,7 @@ class WorkspaceSession:
                 dict(request_id=token, args=args, cancel_path=str(cancel_file)), write
             )
             if not reply.get("ok"):
-                self._retire()
+                self._retire("stop" if reply.get("cancelled") else "failure")
                 if reply.get("cancelled"):
                     return 130
                 raise RuntimeError(reply.get("error") or "Scientific host failed")
@@ -330,15 +342,18 @@ class WorkspaceSession:
             self.export_digest = reply["receipt_sha256"]
             self.model, self.session_id = job.assay_id, state["session_id"]
             self._link.session_id = self.session_id
+            self._exports.append((self.export_path.resolve(), token, self.export_digest))
             self.submissions += 1
             # A late Stop during export keeps the verified files, but releases
             # the device just like an earlier cancellation. Never retry.
-            if cancel_file.exists() or self.submissions >= MAX_SUBMISSIONS:
-                self._retire()
+            if cancel_file.exists():
+                self._retire("stop")
+            elif self.submissions >= MAX_SUBMISSIONS:
+                self._retire("rotation")
             return 0
         except BaseException:
             if self._link is not None:
-                self._retire()
+                self._retire("failure")
             raise
         finally:
             self._access.release()

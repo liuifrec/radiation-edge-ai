@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from test_research_session_transport import descriptors
 from radiation_edge_ai import cli
-from radiation_edge_ai.hardware.deployment_catalogue import DNAI, SPOT, catalogue
+from radiation_edge_ai.hardware.deployment_catalogue import DNAI, NASA, RESNET16, SPOT, catalogue
 from radiation_edge_ai.hardware.spotiflow_plus import DLL_SHA
 from radiation_edge_ai.research_session_audit import verify_session
 from radiation_edge_ai.research_usb_worker import FIELD_OFFSETS, MODEL_IDS
@@ -85,12 +86,15 @@ def export(root, start=0, images=1, *, session=1, model=SPOT, decoder="d", runti
     common.update(status="complete", physical_execution=True, model_uploads=int(start == 0),
                   submitted=count, plan_sha256=save(inputs / "plan.json", plan))
     worker = dict(schema="research_usb_batch_v1", rows=replies, runtime=runtime, dll_sha256=DLL_SHA,
-                  version=1, model_id=MODEL_IDS[model], verified_replies=count, replies_received=count,
+                  version=0x8B28 if model == DNAI else 1, descriptors=descriptors(model),
+                  last_received=dict(item_id=replies[-1]["item_id"], index=count-1, raw=replies[-1]["raw"]),
+                  model_id=MODEL_IDS[model], verified_replies=count, replies_received=count,
                   device=dict(kn_number="0x777", product_id=0x720),
                   system=dict(kn_number="0x777", firmware_version="2.2.0-build.615"))
     if session:
         files = {"decoder.py": decoder * 64}
-        worker.update(decoder_files_sha256=files)
+        worker.update(decoder_files_sha256=files, send_attempts=count,
+                      connection_attempts=int(start == 0), model_upload_attempts=int(start == 0))
         common.update(session_id=f"{session:032x}", request_id=f"{session:016x}{start:016x}",
                       load_request_id=f"{session:016x}{0:016x}", inference_start=start,
                       session_uploads=1, session_connections=1, resident_reused=start > 0,
@@ -102,6 +106,44 @@ def export(root, start=0, images=1, *, session=1, model=SPOT, decoder="d", runti
                                       **common, completed=images, total=images, items=items, outputs=outputs,
                                       transport_receipt_sha256=pin))
     return folder
+
+
+@pytest.mark.parametrize("model", [NASA, RESNET16])
+def test_burden_tables_cannot_disagree_with_neural_scalar(tmp_path, model):
+    import numpy as np
+
+    folder = export(tmp_path, session=0)
+    case = folder / "case-00000"
+    plan, transport, host = [folder / name for name in ("inputs/plan.json", "transport/receipt.json", "receipt.json")]
+    inputs, worker, record = (json.loads(file.read_bytes()) for file in (plan, transport, host))
+    for obj in (inputs, worker, record):
+        obj.update(model=model, nef_sha256=catalogue()[model]["artifacts"]["nef"][1])
+    output = folder / "transport/output-00000.npy"
+    np.save(output, np.full((1, 1, 1, 1), 0.25, dtype=np.float32))
+    shutil.copy(output, case / "burden.npy")
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    row = worker["rows"][0]
+    row["raw"]["header"]["num_output_node"] = 1
+    row["output_sha256"] = digest
+    worker["last_received"]["raw"] = row["raw"]
+    worker.update(version=0x8B29 if model == NASA else 1, model_id=MODEL_IDS[model], descriptors=descriptors(model))
+    record["plan_sha256"] = worker["plan_sha256"] = save(plan, inputs)
+    record["transport_receipt_sha256"] = save(transport, worker)
+    item = record["items"][0]
+    item.update(input_bytes_sha256=item["tensor_bytes_sha256"],
+                files={"overlay.png": item["files"]["overlay.png"], "burden.npy": digest})
+    for value in (0.25, 9876.0, 10**400):
+        item["latent_burden"] = value
+        record["outputs"] = {
+            "measurements.csv": save(folder / "measurements.csv", f"item_id,latent_burden\ncell-0-0,{value}\n"),
+            "sample_measurements.csv": save(folder / "sample_measurements.csv",
+                                            f"sample_id,source_id,images,mean_latent_burden\nA,sample,1,{value}\n"),
+        }
+        save(host, record)
+        result = verify_session([folder])
+        assert result["ok"] == (value == 0.25), result
+        if value == 9876.0:
+            assert result["errors"][0]["field"] == "case-00000/burden.npy"
 
 
 def test_mixed_batches_and_automatic_retirement(tmp_path):

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import hashlib
-import json
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -16,6 +15,9 @@ from .hardware.spotiflow_plus import DLL_SHA
 from .hardware.spotiflow_transport import check_device
 from .research_kl720_review import completed_batch
 from .research_resident import MAX_SUBMISSIONS
+from .research_session_close import NAME as CLOSE_NAME, read_close
+from .research_session_proof import read_json
+from .research_session_transport import check_transport
 from .research_usb_worker import FIELD_OFFSETS, MODEL_IDS
 
 
@@ -44,10 +46,10 @@ def _file(folder, name, digest=_UNPINNED):
 
 
 def _windows(folder, case, item, field, plan, worker):
-    saved = json.loads(_file(folder, case + "/case.json", item["case_sha256"]).read_bytes())
+    saved = read_json(_file(folder, case + "/case.json", item["case_sha256"]).read_bytes())
     _require(saved == {k: v for k, v in item.items() if k != "case_sha256"},
              case + "/case.json", "Field record differs from the host receipt")
-    windows = json.loads(_file(folder, case + "/windows.json", item["files"]["windows.json"]).read_bytes())
+    windows = read_json(_file(folder, case + "/windows.json", item["files"]["windows.json"]).read_bytes())
     _require(len(windows) == len(FIELD_OFFSETS), case + "/windows.json", "Expected nine windows")
     for i, (y, x) in enumerate(FIELD_OFFSETS):
         index = field * len(FIELD_OFFSETS) + i
@@ -69,7 +71,10 @@ def _table(path):
         reader = csv.DictReader(stream, strict=True)
         names = reader.fieldnames
         _require(names and len(set(names)) == len(names), path.name, "Missing or duplicate columns")
-        return list(reader)
+        rows = list(reader)
+        _require(all(None not in row and None not in row.values() for row in rows),
+                 path.name, "Ragged measurement table")
+        return rows
 
 
 def _points(folder, case, item):
@@ -85,6 +90,29 @@ def _points(folder, case, item):
                  and point["in_target"] in flags, f"{name}[{j}]", "Unexpected point or assignment")
     count = sum(point["in_target"] == "True" for point in points) if masked else None
     _require(type(target) is type(count) and count == target, name, "Target count differs from assignments")
+
+
+def _burden(folder, case, item):
+    """Decode the saved scalar only, without allocating an untrusted shape."""
+    import math
+    import struct
+
+    from numpy.lib import format
+
+    name = case + "/burden.npy"
+    path = _file(folder, name, item["files"]["burden.npy"])
+    try:
+        with path.open("rb") as stream:
+            _require(format.read_magic(stream) == (1, 0), name, "Unexpected scalar format")
+            shape, _, dtype = format.read_array_header_1_0(stream)
+            _require(shape == (1, 1, 1, 1) and dtype.str == "<f4", name, "Expected one FP32 prediction")
+            data = stream.read(5)
+    except (ValueError, EOFError, SyntaxError) as exc:
+        raise EvidenceError(name, str(exc)) from exc
+    _require(len(data) == 4, name, "Expected four bytes of prediction data")
+    value, = struct.unpack("<f", data)
+    _require(math.isfinite(value) and type(item["latent_burden"]) is float and value == item["latent_burden"],
+             name, "Latent burden differs from the saved prediction")
 
 
 def _samples(folder, host, plan):
@@ -105,7 +133,8 @@ def _samples(folder, host, plan):
                  name, "Sample membership or mean differs from acquisition results")
 
 
-def _outputs(folder, host, plan, worker):
+def verify_outputs(folder, host, plan, worker):
+    """Verify exported tables, case files and neural array identities."""
     model = host["model"]
     tables = {"measurements.csv"}
     if model != SPOT:
@@ -146,6 +175,8 @@ def _outputs(folder, host, plan, worker):
             if model == SPOT:
                 _require(all(item[k] == v for k, v in source.items()), case, "Spot input differs from plan")
                 _points(folder, case, item)
+            else:
+                _burden(folder, case, item)
             key = "tensor_bytes_sha256" if model == SPOT else "input_bytes_sha256"
             _require(item[key] == plan["rows"][i]["tensor_bytes_sha256"],
                      f"items[{i}].{key}", "Prepared tensor identity differs")
@@ -153,7 +184,7 @@ def _outputs(folder, host, plan, worker):
 
 def _job(folder):
     raw = _file(folder, "receipt.json").read_bytes()
-    host = json.loads(raw)
+    host = read_json(raw)
     model = host["model"]
     try:
         plan, worker = completed_batch(folder, host, model)
@@ -189,10 +220,11 @@ def _job(folder):
         buffer = _file(folder, f"transport/{i:05d}.bin", allocation["sha256"])
         _require(allocation["size_bytes"] == buffer.stat().st_size,
                  f"rows[{i}].raw.allocation.size_bytes", "Raw allocation size differs")
-    _outputs(folder, host, plan, worker)
+    verify_outputs(folder, host, plan, worker)
     digest = hashlib.sha256(raw).hexdigest()
     _file(folder, "receipt.json", digest)
     binding = {key: worker[key] for key in ("model", "model_id", "nef_sha256", "version", "runtime", "dll_sha256")}
+    binding.update(check_transport(worker, model))
     binding.update(decoder_sha256=worker.get("decoder_sha256"), load_request_id=worker.get("load_request_id"),
                    device=kn, firmware=worker["system"]["firmware_version"])
     return dict(path=str(folder), receipt_sha256=digest, session_id=worker.get("session_id"),
@@ -206,7 +238,7 @@ def _status(errors):
     return "incomplete" if errors else "verified"
 
 
-def _session(jobs, seen, requests, errors):
+def _session(jobs, seen, requests, owners, errors):
     jobs.sort(key=lambda job: job["start"])
     first = jobs[0]
     binding = first["binding"]
@@ -237,13 +269,41 @@ def _session(jobs, seen, requests, errors):
         elif start < expected:
             issue("inference_start", f"Overlapping replies at {start}")
         expected = max(expected, start + job["tensors"])
+    cleanup, reason = "unknown", None
+    try:
+        cleanup, reason, missing = read_close(jobs, MAX_SUBMISSIONS, owners)
+        for request in missing:
+            issues.append(dict(path=first["path"], field=CLOSE_NAME, status="incomplete",
+                               message=f"Missing exported request {request}"))
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        issues.append(dict(path=first["path"], field=CLOSE_NAME, status="contradictory", message=str(exc)))
     errors.extend(issues)
     return dict(session_id=first["session_id"], model=binding["model"], nef_sha256=binding["nef_sha256"],
                 load_request_id=binding["load_request_id"], runtime=binding["runtime"],
-                decoder_sha256=binding["decoder_sha256"], status=_status(issues), cleanup="unknown",
+                decoder_sha256=binding["decoder_sha256"], status=_status(issues), cleanup=cleanup,
+                close_reason=reason,
                 batches=len(jobs), images=sum(j["images"] for j in jobs),
                 tensors=sum(j["tensors"] for j in jobs), uploads=sum(j["uploads"] for j in jobs),
                 jobs=[{k: v for k, v in j.items() if k not in ("binding", "session_id")} for j in jobs])
+
+
+def _failed_cleanup(path):
+    """Retain a pinned shutdown warning even if a scientific output is corrupt."""
+    try:
+        folder = Path(path).resolve(strict=True)
+        raw = _file(folder, "receipt.json").read_bytes()
+        host = read_json(raw)
+        if (host["schema"] == "research_usb_measurements_v1" and host["backend"] == "kl720"
+                and host["inference_start"] == 0 and host["request_id"] == host["load_request_id"]
+                and re.fullmatch("[0-9a-f]{32}", host["session_id"])):
+            upload = dict(path=str(folder), start=0, binding=host, session_id=host["session_id"],
+                          request_id=host["request_id"], receipt_sha256=hashlib.sha256(raw).hexdigest())
+            cleanup, _, _ = read_close([upload], MAX_SUBMISSIONS, {})
+            if cleanup == "unverified":
+                return cleanup
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        pass
+    return "unknown"
 
 
 def verify_session(paths):
@@ -254,22 +314,27 @@ def verify_session(paths):
     for path in paths:
         try:
             job = _job(Path(path).resolve(strict=True))
-        except (OSError, ValueError, KeyError, IndexError, AttributeError, TypeError, csv.Error, RuntimeError) as exc:
+        except (OSError, ValueError, KeyError, IndexError, AttributeError, TypeError, OverflowError, csv.Error, RuntimeError) as exc:
             field = getattr(exc, "field", None)
             if isinstance(exc, KeyError):
                 field = str(exc.args[0])
             if isinstance(exc, OSError):
                 field = exc.filename
             errors.append(dict(path=str(path), field=field or "receipt.json", message=str(exc),
+                               cleanup=_failed_cleanup(path),
                                status="incomplete" if isinstance(exc, FileNotFoundError) else "contradictory"))
             continue
         groups[job["session_id"] or job["receipt_sha256"]].append(job)
     requests = {job["request_id"]: job for jobs in groups.values() for job in jobs if job["request_id"]}
-    sessions = [_session(group, seen, requests, errors) for group in groups.values()]
+    owners = {request: job["session_id"] for request, job in requests.items()}
+    sessions = [_session(group, seen, requests, owners, errors) for group in groups.values()]
     if not sessions and not errors:
         errors.append(dict(path="", field="paths", message="No exports supplied", status="incomplete"))
-    return dict(schema="research_session_audit_v1", ok=not errors, status=_status(errors),
-                sessions=sessions, errors=errors)
+    outcomes = {session["cleanup"] for session in sessions}
+    outcomes.update(error["cleanup"] for error in errors if "cleanup" in error)
+    cleanup = next(iter(outcomes), "unknown") if len(outcomes) <= 1 else "mixed"
+    return dict(schema="research_session_audit_v1", ok=not errors and "unverified" not in outcomes,
+                status=_status(errors), cleanup=cleanup, sessions=sessions, errors=errors)
 
 
 def describe(report):
@@ -279,10 +344,16 @@ def describe(report):
         yield (f"{label}  {group['model']}  {group['status']}  batches {group['batches']}  "
                f"images {group['images']}  tensors {group['tensors']}  uploads {group['uploads']}  "
                f"cleanup {group['cleanup']}")
+        if group.get("close_reason"):
+            yield f"  Closed for {group['close_reason'].replace('_', ' ')}"
+        if group["cleanup"] == "unverified":
+            yield "  Shutdown was not verified. Check the device before reuse."
         for job in group["jobs"]:
             action = "upload" if job["uploads"] else "reuse"
             last = job["start"] + job["tensors"] - 1
             yield (f"  {action}  {job['request_id'] or 'one-shot'}  "
                    f"replies {job['start']}..{last}  {job['path']}")
     for error in report["errors"]:
+        if error.get("cleanup") == "unverified":
+            yield f"  Shutdown was not verified for {error['path']}. Check the device before reuse."
         yield f"{error['status']}  {error['path']}  {error['field']}  {error['message']}"

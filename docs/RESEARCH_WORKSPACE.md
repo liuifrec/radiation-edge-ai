@@ -49,6 +49,8 @@ Each pipeline remembers its input location, input mode and selected backend betw
 
 ### Audit saved KL720 sessions
 
+In **Measurements → Verify session**, select saved KL720 batches from Recent results. Use Ctrl or Shift for multiple selections, or **Add folder…** for older or relocated batches. Include the original upload. Choose **Verify selected**. The check runs in the background and shows the upload, reuses, reply ranges and any problem folders. **Remove from list** only changes this dialog. You can close it during a check without changing the current result or running inference.
+
 From a checkout with the development dependencies, pass the individual batch directories to the read-only auditor. Include the first batch that loaded the model and all subsequent batches you want to check. You can supply folders in any order and include several sessions.
 
 ```powershell
@@ -62,9 +64,14 @@ With the CLI installed, use `radedge verify-session` with the same arguments. Ad
 - **Incomplete** means a file or an earlier reply range is missing. Include the missing folders and run the audit again.
 - **Contradictory** means records conflict, such as two jobs claiming the same request or a changed array. Preserve the original folders and inspect the reported job and field.
 
-Exit code 0 requires all supplied evidence to pass. Incomplete or contradictory evidence returns 3. Session counts include only jobs that passed individual file checks. Review the overall status and errors first.
+**History and cleanup are separate.** A resident session with completed exports writes `session-close.json` alongside its first successful batch on retirement. It records the reason, last request, ordered receipt hashes and observed shutdown checks. Keep that folder with the rest of the session. The close record can expose an omitted final export even when the supplied replies are contiguous. Stop or failure can leave a last request without an export.
 
-Cleanup remains **unknown** when auditing these batch receipts. They cannot prove a disconnect or show whether later jobs were omitted. The checks cover recorded file hashes, reply order, registration, session identity and table consistency. An independently trusted receipt digest is needed to detect a fully rewritten set of records. Audit success does not establish biological accuracy.
+- **Verified cleanup** records an authenticated close, process tree exit, reader termination and a free device lock at shutdown. This cannot establish current device availability.
+- **Unverified cleanup** means shutdown was not confirmed. Check the device and Runtime and log before reuse. Successful exports can still be inspected.
+- **Unknown cleanup** means no usable close evidence. Older exports, one-shot jobs and still-open sessions normally have no record. No record is written without a successful export. A moved folder, an existing record or a filesystem without hard links can prevent publication. Check the log. Without the record, the audit cannot establish that later jobs were included.
+- **Mixed** means the selections have different cleanup outcomes. Read each session and error.
+
+The CLI returns 3 for incomplete or contradictory history or any unverified shutdown. Consistent legacy records can pass with unknown cleanup. Counts exclude damaged jobs. Checks cover recorded hashes, reply order, registration, session identity and table consistency. They do not rerun inference or biological analysis. Independently trusted receipt hashes are needed to detect a fully rewritten set of records.
 
 ### Keep one model loaded for a batch
 

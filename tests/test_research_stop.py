@@ -35,7 +35,7 @@ def workspace(monkeypatch, tmp_path):
     ui.model.get.return_value = desktop.MODELS[desktop.NASA][0]
     ui.scope.get.return_value = ""
     ui.selected = lambda: desktop.Workspace.selected(ui)
-    ui.release_session = lambda: desktop.Workspace.release_session(ui)
+    ui.release_session = lambda *args: desktop.Workspace.release_session(ui, *args)
     # No Tk, device or child process. Execute the job deterministically, leaving
     # its completion queued until the test drives the next event-loop turn.
     tk = SimpleNamespace(Misc=SimpleNamespace, messagebox=Mock())
@@ -155,6 +155,12 @@ def test_stop_preserves_export_and_next_job_identity(monkeypatch, workspace, sto
     assert len(sdk.closed) == int(stopped)
     assert ui.session.active is not stopped
     assert marker.exists() == stopped
+    record = first / "session-close.json"
+    assert record.exists() == stopped
+    if stopped:
+        saved = json.loads(record.read_bytes())
+        assert saved["reason"] == "stop" and saved["last_request_id"] == one["request_id"]
+        assert saved["exports"] == [dict(request_id=one["request_id"], receipt_sha256=sha256_file(first / "receipt.json"))]
     assert not ui.busy and ui.cancel_path is None
     desktop.Workspace.stop(ui)
     marker.parent.mkdir(exist_ok=True)
@@ -225,6 +231,9 @@ def test_cancelled_job_cannot_claim_release_after_failed_shutdown(workspace, tmp
     ("queued", None), ("export", None), ("rotation", None),
     ("export", "modified_table"), ("rotation", "missing_table"),
     ("rotation", "changed_receipt"), ("queued", "changed_receipt"),
+    ("rotation", "summary_changed"), ("queued", "summary_missing"),
+    ("export", "array_changed"), ("rotation", "array_missing"),
+    ("rotation", "host_list"), ("rotation", "worker_null"),
 ])
 def test_shutdown_error_keeps_launcher_and_export_outcomes_separate(monkeypatch, workspace, boundary, damage):
     """Use real launcher and review callbacks with a synthetic single-image run."""
@@ -291,14 +300,29 @@ def test_shutdown_error_keeps_launcher_and_export_outcomes_separate(monkeypatch,
         # A semantically identical replacement still differs from the verified export.
         receipt += b"\n"
         (out / "receipt.json").write_bytes(receipt)
+    elif damage == "summary_changed":
+        (out / "sample_measurements.csv").write_bytes(b"invalid")
+    elif damage == "summary_missing":
+        (out / "sample_measurements.csv").unlink()
+    elif damage == "array_changed":
+        (out / "case-00000/burden.npy").write_bytes(b"invalid")
+    elif damage == "array_missing":
+        (out / "case-00000/burden.npy").unlink()
+    elif damage == "host_list":
+        receipt = b"[]"
+        (out / "receipt.json").write_bytes(receipt)
+    elif damage == "worker_null":
+        (out / "transport/receipt.json").write_bytes(b"null")
+    ui.root.after.reset_mock()
     desktop.Workspace.poll(ui)
+    ui.root.after.assert_called_with(100, ui.poll)
     assert ui.session.shutdown_error and not ui.session.active
     assert "shutdown unverified" in ui.session_text.get().lower()
     status = ui.status.get().lower()
     if damage:
         ui.error.assert_called_once()
         ui.remember_review.assert_not_called()
-        assert "export saved" not in status
+        assert "export saved" not in status and "shutdown unverified" in status
     else:
         ui.error.assert_not_called()
         ui.remember_review.assert_called_once_with(out)
@@ -316,3 +340,35 @@ def test_shutdown_error_keeps_launcher_and_export_outcomes_separate(monkeypatch,
     assert ui.session.shutdown_error == error and not ui.busy and ui.events.empty()
     assert len(sdk.closed) == len(sdk.loads) == 1 and sdk.sends == [0]
     assert launcher.read_bytes() == before and (out / "receipt.json").read_bytes() == receipt
+
+
+def test_reopen_checks_the_summary_even_with_normal_shutdown(workspace, monkeypatch):
+    from radiation_edge_ai import research_kl720_review as review
+
+    ui, _, submit = workspace
+    monkeypatch.setattr(review, "catalogue", batch.catalogue)
+    ui.table.get_children.return_value = ()
+    out = submit(1)
+    desktop.Workspace.poll(ui)
+    ui.session.close()
+    assert not ui.session.shutdown_error
+    (out / "sample_measurements.csv").write_bytes(b"changed")
+    desktop.Workspace.review(ui, out)
+    ui.error.assert_called_once()
+    assert "sample_measurements.csv" in ui.error.call_args.args[0]
+    ui.remember_review.assert_not_called()
+
+
+@pytest.mark.parametrize("bad_name,body", [("receipt.json", "[]"), ("transport/receipt.json", "null")])
+def test_failed_job_with_non_object_diagnostics_keeps_polling(workspace, tmp_path, bad_name, body):
+    ui, _, _ = workspace
+    ui.job = SimpleNamespace(action="research-workflow", hardware_requested=True, output=tmp_path)
+    ui.busy, ui.cancel_path = True, None
+    launcher = tmp_path / "launcher_receipt.json"
+    launcher.write_text('{"exit_code": 1, "error": "Failed upload"}')
+    (tmp_path / "transport").mkdir()
+    (tmp_path / bad_name).write_text(body)
+    ui.events.put(("done", launcher))
+    desktop.Workspace.poll(ui)
+    assert "Failed upload" in ui.status.set.call_args.args[0]
+    ui.root.after.assert_called_with(100, ui.poll)
