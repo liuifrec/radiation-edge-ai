@@ -48,7 +48,7 @@ def test_missing_tail_and_a_partial_history_are_distinct_from_failed_shutdown(tm
 
 @pytest.mark.parametrize("fault", [
     "stale", "moved", "future_request", "changed_pin", "reordered", "non_object",
-    "missing_ack", "boolean", "wrong_reason", "extra_job", "resealed_host",
+    "missing_ack", "boolean", "wrong_reason", "early_rotation", "extra_job", "resealed_host",
 ])
 def test_contradictory_close_never_verifies(tmp_path, fault):
     first, middle, last = export(tmp_path), export(tmp_path, 1), export(tmp_path, 2)
@@ -73,6 +73,8 @@ def test_contradictory_close_never_verifies(tmp_path, fault):
         record["observations"]["lock_free"] = 1
     elif fault == "wrong_reason":
         record["reason"] = "maybe"
+    elif fault == "early_rotation":
+        record["reason"] = "rotation"
     elif fault == "extra_job":
         record["exports"].pop(1)
     elif fault == "resealed_host":

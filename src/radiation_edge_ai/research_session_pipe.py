@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 from .research_child import WindowsChild, finish, spawn
+from .research_session_proof import read_json
 
 # Allow the outer link to observe even a failed inner cleanup and its diagnostics.
 WORKER_CLOSE_SECONDS = 15
@@ -50,7 +51,9 @@ class Link:
                     return True
                 return False
             if event["event"] == "result":
-                if self._closed_frame is not None:
+                if type(event.get("ok")) is not bool:
+                    error = "KL720 result requires a boolean ok"
+                elif self._closed_frame is not None:
                     error = "KL720 terminal result arrived after close"
                 elif token is not None and token == self._last_result:
                     error = "Duplicate KL720 terminal result"
@@ -77,9 +80,15 @@ class Link:
             while True:
                 line = stream.readline(1 << 20)
                 try:
-                    event = json.loads(line)
-                except (ValueError, UnicodeError):
-                    event = None
+                    event = read_json(line)
+                except (json.JSONDecodeError, UnicodeError):
+                    event = None  # PLUS may also print non-JSON diagnostics.
+                except (ValueError, RecursionError) as exc:
+                    # A syntactically valid but ambiguous object must never
+                    # become a second, silently ignored terminal frame.
+                    with self._frame_lock:
+                        self._protocol_error = self._protocol_error or f"Invalid KL720 JSON frame: {exc}"
+                    event = RuntimeError(self._protocol_error)
                 if (isinstance(event, dict) and event.get("event") in ("result", "closed")
                         and self._consume_close(event)):
                     continue
@@ -120,6 +129,8 @@ class Link:
                     line, event = self._lines.get(timeout=timeout)
                 except queue.Empty:
                     raise TimeoutError("KL720 worker stopped responding") from None
+                if isinstance(event, RuntimeError):
+                    raise event
                 if not line:
                     raise RuntimeError("KL720 worker exited without a correlated reply")
                 if isinstance(event, dict) and event.get("event") == "closed":
@@ -128,6 +139,8 @@ class Link:
                     if event.get("request_id") != message["request_id"]:
                         raise ValueError("KL720 terminal request ID mismatch")
                     if self.role is not None:
+                        if type(event.get("ok")) is not bool:
+                            raise RuntimeError("KL720 result requires a boolean ok")
                         self._bind_owner(event)
                     return event
                 if isinstance(event, dict) and "request_id" in event:
@@ -248,7 +261,7 @@ def check_receipt(reply, path):
     blob = path.read_bytes()
     if hashlib.sha256(blob).hexdigest() != reply.get("receipt_sha256"):
         raise ValueError("KL720 worker receipt digest mismatch")
-    record = json.loads(blob)
+    record = read_json(blob)
     if record.get("request_id") != reply["request_id"]:
         raise ValueError("KL720 receipt request ID mismatch")
     # A successful message must agree with the sealed export before the
@@ -260,7 +273,7 @@ def check_receipt(reply, path):
             data = (path.parent / "transport/receipt.json").read_bytes()
             if hashlib.sha256(data).hexdigest() != record["transport_receipt_sha256"]:
                 raise ValueError("KL720 transport receipt changed during export")
-            worker = json.loads(data)
+            worker = read_json(data)
         if (owner["session_id"] != record["session_id"]
                 or owner["session_id"] != worker["session_id"]
                 or worker["request_id"] != reply["request_id"]

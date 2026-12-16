@@ -40,6 +40,7 @@ def _file(folder, name, digest=_UNPINNED):
     # absolute allocation path might name a different machine.
     path = (folder / name).resolve(strict=True)
     _require(folder in path.parents and path.is_file(), name, "Expected a local result file")
+    _require(path.stat().st_size > 0, name, "Empty saved file")
     if digest is not _UNPINNED:
         _require(sha256_file(path) == digest, name, "SHA-256 mismatch")
     return path
@@ -197,6 +198,8 @@ def _job(folder):
              "model_id", "Unexpected physical model ID")
     kn = int(str(worker["device"]["kn_number"]), 0)
     check_device(worker["device"], worker["system"], expected_kn=kn)
+    firmware = worker["system"]["firmware_version"]
+    _require(isinstance(firmware, str) and firmware.strip(), "firmware_version", "Invalid firmware identity")
     for records in (plan["rows"], host["items"]):
         _require(len({r["item_id"] for r in records}) == len(records), "item_id", "Duplicate batch member")
     if "session_id" in worker:
@@ -218,7 +221,7 @@ def _job(folder):
         _file(folder, "transport/" + output, reply["output_sha256"])
         allocation = reply["raw"]["allocation"]
         buffer = _file(folder, f"transport/{i:05d}.bin", allocation["sha256"])
-        _require(allocation["size_bytes"] == buffer.stat().st_size,
+        _require(type(allocation["size_bytes"]) is int and allocation["size_bytes"] == buffer.stat().st_size,
                  f"rows[{i}].raw.allocation.size_bytes", "Raw allocation size differs")
     verify_outputs(folder, host, plan, worker)
     digest = hashlib.sha256(raw).hexdigest()

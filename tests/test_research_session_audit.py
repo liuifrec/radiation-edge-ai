@@ -271,13 +271,23 @@ def test_missing_upload_cannot_borrow_another_sessions_request(tmp_path):
         assert any(e["field"] == "load_request_id" and Path(e["path"]) == warm for e in report["errors"])
 
 
-@pytest.mark.parametrize("fault", ["missing_tensor_pins", "device", "heads", "duplicate_header", "sample_mean"])
+@pytest.mark.parametrize("fault", ["missing_tensor_pins", "device", "heads", "duplicate_header", "sample_mean",
+                                   "firmware", "empty_input", "empty_raw"])
 def test_jointly_resealed_records_still_require_consistency(tmp_path, fault):
     folder = export(tmp_path, model=DNAI if fault == "sample_mean" else SPOT)
     plan, transport, host = (folder / p for p in ("inputs/plan.json", "transport/receipt.json", "receipt.json"))
     inputs, worker, record = (json.loads(f.read_bytes()) for f in (plan, transport, host))
     if fault == "missing_tensor_pins":
         del inputs["rows"][0]["tensor_sha256"], worker["rows"][0]["tensor_sha256"]
+    elif fault == "empty_raw":
+        allocation = worker["rows"][0]["raw"]["allocation"]
+        allocation.update(sha256=save(folder / "transport/00000.bin", ""), size_bytes=0)
+        worker["last_received"]["raw"]["allocation"] = allocation
+    elif fault == "empty_input":
+        digest = save(folder / "inputs/input-00000.npy", "")
+        inputs["rows"][0]["tensor_sha256"] = worker["rows"][0]["tensor_sha256"] = digest
+    elif fault == "firmware":
+        worker["system"]["firmware_version"] = True
     elif fault == "device":
         worker["device"]["product_id"] = 0
     elif fault == "heads":

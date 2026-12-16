@@ -437,6 +437,35 @@ else:
     }
 
 
+@pytest.mark.parametrize("role", ["host", "worker"])
+@pytest.mark.parametrize("fault", ["result_type", "ok", "device_key"])
+def test_ambiguous_frames_never_confirm_shutdown(tmp_path, role, fault):
+    code = """
+import json, sys
+msg = json.loads(input())
+fault = msg['fault']
+owner = msg['shutdown_owner']
+print(json.dumps(dict(msg, event='result', ok='false' if fault == 'result_type' else True)), flush=True)
+sys.stdin.read()
+close = json.dumps(dict(event='closed', role=msg['role'], request_id=msg['request_id'], ok=True, **owner))
+if fault != 'result_type':
+    close = json.dumps({fault: False})[:-1] + ',' + close[1:]
+print(close, flush=True)
+"""
+    link = pipe.Link([sys.executable, "-Bu", "-c", code], role=role, root=tmp_path)
+    owner = {"session_id": uuid4().hex, "device_key": uuid4().int}
+    msg = {"request_id": uuid4().hex, "role": role, "shutdown_owner": owner, "fault": fault}
+    if fault == "result_type":
+        with pytest.raises(RuntimeError, match="boolean"):
+            link.request(msg, lambda _: None, timeout=5)
+    else:
+        assert link.request(msg, lambda _: None, timeout=5)["ok"]
+    with pytest.raises(RuntimeError, match="Unverified KL720 shutdown"):
+        link.close()
+    assert link.process.poll() == 0 and not link._reader.is_alive()
+    assert not link.shutdown_observations["close_authenticated"]
+
+
 def test_lock_reacquired_by_another_owner_is_not_available(tmp_path):
     key = uuid4().int
     code = (

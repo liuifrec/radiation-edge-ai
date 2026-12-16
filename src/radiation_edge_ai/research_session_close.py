@@ -85,6 +85,8 @@ def read_close(jobs, limit, owners):
 
     expected = record["exports"]
     _require(isinstance(expected, list) and 1 <= len(expected) <= limit, "Invalid export count")
+    _require(record["reason"] != "rotation" or len(expected) == limit,
+             "Rotation requires the full submission limit")
     pins = {}
     for entry in expected:
         request, digest = entry["request_id"], entry["receipt_sha256"]
