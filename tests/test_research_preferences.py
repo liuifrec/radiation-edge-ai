@@ -129,6 +129,27 @@ def test_legacy_plus_runtime_source_is_named_and_explicit_overrides_win(tmp_path
     assert w.discover(tmp_path)["runtime_sources"]["plus"] == "Environment: RADEDGE_KL720_PYTHON"
 
 
+def test_candidate_advanced_settings_are_per_revision(tmp_path, monkeypatch):
+    clean_runtime_environment(monkeypatch)
+    monkeypatch.delenv("RADEDGE_CANDIDATE_COMMIT", raising=False)
+    stable = tmp_path / "config/desktop.json"
+    original = str(Path(sys.executable).resolve())
+    w.Settings(kl720_python=original).save(stable)
+    baseline = stable.read_bytes()
+    replacement = tmp_path / "alternate.exe"
+    replacement.touch()
+    monkeypatch.setenv("RADEDGE_CANDIDATE_COMMIT", "a" * 40)
+    assert w.discover(tmp_path)["runtimes"]["plus"] == original
+    isolated = p.advanced_preferences_path(tmp_path)
+    w.Settings(kl720_python=str(replacement)).save(isolated)
+    result = w.discover(tmp_path)
+    assert result["runtimes"]["plus"] == str(replacement)
+    assert isolated.name in result["runtime_sources"]["plus"]
+    monkeypatch.setenv("RADEDGE_CANDIDATE_COMMIT", "b" * 40)
+    assert w.discover(tmp_path)["runtimes"]["plus"] == original
+    assert stable.read_bytes() == baseline
+
+
 def test_settings_accept_existing_executable_and_reject_missing_or_directory(tmp_path):
     assert p.checked_runtime_paths({"plus": sys.executable, "nasa": ""}) == {
         "plus": str(Path(sys.executable).resolve())}
@@ -184,6 +205,37 @@ def test_saved_npu_choice_remains_npu_without_a_device(tmp_path):
         w.make_job(tmp_path / "source", inventory, w.SPOT, w.RESEARCH, w.NPU, str(tmp_path))
 
 
+def _check_inputs_during_release(app):
+    """Tk keeps processing events, but no input change may start new work."""
+    import threading
+
+    resume = threading.Event()
+    widgets = [app.demo, app.example_box, app.input_box, *app.input_buttons]
+    initial = [w.instate(["disabled"]) for w in widgets]
+    assert not initial[0] and not initial[1]
+    observations = []
+    source = app.source.get()
+
+    def during_release():
+        try:
+            observations.append((app.busy, all(w.instate(["disabled"]) for w in widgets)))
+            app.demo.invoke()
+            app.example_box.event_generate("<<ComboboxSelected>>")
+        finally:
+            resume.set()
+
+    def slow_close():
+        if not resume.wait(4):
+            raise RuntimeError("Tk did not dispatch the pending event")
+
+    app.session._link = SimpleNamespace(close=slow_close)
+    app.root.after(10, during_release)
+    assert app.release_session()
+    assert observations == [(True, True)]
+    assert not app.busy and app.source.get() == source
+    assert [w.instate(["disabled"]) for w in widgets] == initial
+
+
 def test_real_tk_workspace_preferences_settings_and_recent_results(tmp_path, monkeypatch):
     """Exercise actual widgets/callbacks; discovery is mocked and inference is forbidden."""
     try:
@@ -224,6 +276,7 @@ def test_real_tk_workspace_preferences_settings_and_recent_results(tmp_path, mon
         app = desktop.Workspace(root, data)
         drain()
         assert app.backend.get() == w.NPU and str(app.start.cget("state")) == "disabled"
+        _check_inputs_during_release(app)
         assert app.current == w.NASA and app.start.cget("text") == "Run on KL720"
         assert str(app.check.cget("state")) == "disabled"
         app.model.set(w.MODELS[w.SPOT][0])

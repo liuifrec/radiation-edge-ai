@@ -1,4 +1,4 @@
-<# Native Windows setup contracts. The fixture desktop only reports arguments; no USB is opened. #>
+<# Native Windows setup contracts. Only the candidate settings test uses the real advanced UI. No USB is opened. #>
 [CmdletBinding()]
 param([Parameter(Mandatory = $true)][string]$Python)
 $ErrorActionPreference = 'Stop'
@@ -35,12 +35,39 @@ try {
     }
     @(Get-ChildItem -LiteralPath $fixture -Recurse -Directory -Filter '__pycache__') |
         Remove-Item -Recurse -Force
+    # Keep a copy for exercising the actual advanced Save callback without USB access.
+    $package = Join-Path $fixture 'src\radiation_edge_ai'
+    Copy-Item -LiteralPath (Join-Path $package 'desktop.py') -Destination (Join-Path $package 'fixture_desktop.py')
     $desktop = @'
 import json, os, sys
 from pathlib import Path
+revision = os.environ.get("RADEDGE_CANDIDATE_COMMIT")
+if revision and "--advanced" in sys.argv:
+    from tkinter import Tk, ttk, messagebox
+    from radiation_edge_ai.fixture_desktop import main
+
+    def descendants(parent):
+        for child in parent.winfo_children():
+            yield child
+            yield from descendants(child)
+
+    def save_and_close(root):
+        root.withdraw()
+        button, = (widget for widget in descendants(root) if isinstance(widget, ttk.Button)
+                   and widget.cget("text") == "Save local settings")
+        button.invoke()
+        root.destroy()
+
+    # Fail instead of waiting for a modal error dialog on a headless runner.
+    messagebox.showerror = lambda title, text, **kw: sys.exit(text)
+    Tk.mainloop = save_and_close
+    sys.exit(main())
+if revision:
+    from radiation_edge_ai import research_preferences as prefs
+    prefs.save_preferences(Path(sys.argv[2]), prefs.empty_preferences())
 print(json.dumps({"argv": sys.argv[1:], "python": sys.executable,
                  "source": str(Path(__file__).resolve().parents[2]),
-                 "repo_env": os.environ.get("RADEDGE_REPO_ROOT"),
+                 "candidate": revision, "repo_env": os.environ.get("RADEDGE_REPO_ROOT"),
                  "no_bytecode": os.environ.get("PYTHONDONTWRITEBYTECODE")}))
 '@
     [IO.File]::WriteAllText((Join-Path $fixture 'src\radiation_edge_ai\desktop.py'), $desktop)
@@ -123,6 +150,49 @@ print(json.dumps({"argv": sys.argv[1:], "python": sys.executable,
     Assert-True (Test-Path -LiteralPath $archivePath) 'Updating preserves the earlier source release'
     $launched = (& $stable) | ConvertFrom-Json
     Assert-True ($launched.source -eq (Join-Path (Join-Path $releases $secondCommit) 'source')) 'Permanent launcher follows the successfully installed revision'
+    # Exercise candidate activation and both settings writers against an isolated installation.
+    $config = Join-Path $data 'config'
+    [IO.Directory]::CreateDirectory($config) | Out-Null
+    $shared = Join-Path $config 'research_workspace.json'
+    $advanced = Join-Path $config 'desktop.json'
+    [IO.File]::WriteAllText($shared, '{"schema":"research_workspace_preferences_v1","last_model":"original"}')
+    [IO.File]::WriteAllText($advanced, '{"kl720_timeout_ms":23456}')
+    $protected = @($shared, $advanced, $activePath, $stable, (Join-Path $releases 'Start Radiation Edge AI.cmd'),
+                   (Join-Path $shortcutDirectory 'Radiation Edge AI.lnk'), $archivePath)
+    $before = Get-FileHash -LiteralPath $protected
+    Must-Fail { & $setup -DataRoot $data -Candidate -ReleaseRoot $releases } 'dedicated release root'
+    & $setup -DataRoot $data -Candidate
+    $candidateRoot = Join-Path $data ('candidates\kl720-' + $secondCommit.Substring(0,12))
+    $candidate = Join-Path $candidateRoot 'Start Radiation Edge AI.ps1'
+    $receipt = Get-Content -LiteralPath (Join-Path $candidateRoot 'active-workspace.json') -Raw | ConvertFrom-Json
+    Assert-True ($receipt.development_candidate -and $receipt.commit -eq $secondCommit -and
+                 $receipt.gui_python -eq $guiPython) 'Candidate is pinned and uses the managed GUI'
+    $savedRevision = $env:RADEDGE_CANDIDATE_COMMIT
+    $launched = (& $candidate) | ConvertFrom-Json
+    Assert-True ($launched.candidate -eq $secondCommit -and $launched.source -eq $receipt.source -and
+                 (Test-Path -LiteralPath (Join-Path $config "research_workspace-$secondCommit.json"))) 'Candidate workspace saves separately'
+    & $candidate -Advanced
+    $saved = Get-Content -LiteralPath (Join-Path $config "desktop-$secondCommit.json") -Raw | ConvertFrom-Json
+    Assert-True ($saved.data_root -eq $data -and $saved.kl720_timeout_ms -eq 23456) 'Advanced Save inherits settings and writes separately'
+    Assert-True ([string]$env:RADEDGE_CANDIDATE_COMMIT -eq [string]$savedRevision) 'Candidate launcher restores the caller environment'
+
+    # Simulate a historical revision that ignored the candidate environment.
+    $legacy = @'
+
+def preferences_path(data_root):
+    return Path(data_root).resolve() / "config" / "research_workspace.json"
+'@
+    [IO.File]::AppendAllText((Join-Path $package 'research_preferences.py'), $legacy)
+    Git-Checked -Arguments @('add', 'src/radiation_edge_ai/research_preferences.py')
+    Git-Checked -Arguments @('commit', '--quiet', '-m', 'Fixture with legacy shared settings')
+    $legacyCommit = (& git -C $fixture rev-parse HEAD).Trim()
+    Must-Fail { & $setup -DataRoot $data -Candidate -Commit $legacyCommit } 'cannot isolate candidate settings'
+    $legacyRoot = Join-Path $data ('candidates\kl720-' + $legacyCommit.Substring(0,12))
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $legacyRoot 'active-workspace.json'))) 'Legacy candidate was never activated'
+    foreach ($file in $before) {
+        Assert-True ((Get-FileHash -LiteralPath $file.Path).Hash -eq $file.Hash) "Candidate preserved $([IO.Path]::GetFileName($file.Path))"
+    }
+    Assert-True ((@(& $guiPython -m pip freeze) -join '|') -eq ($packagesBefore -join '|')) 'Candidate leaves GUI packages unchanged'
     Write-Output 'All Windows local NPU setup contracts passed. No models or USB device were used.'
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }

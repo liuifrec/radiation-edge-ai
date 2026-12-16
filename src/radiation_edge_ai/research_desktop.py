@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import queue
@@ -14,7 +15,7 @@ from .desktop_runtime import outside_repository, sha256
 from .hardware.deployment_catalogue import NASA, RESEARCH_EXAMPLES, SPOT, catalogue
 from .research_examples import example_path, prepare_example
 from .research_resident import MAX_SUBMISSIONS, WorkspaceSession
-from .research_kl720_review import compare_example, preflight_summary
+from .research_kl720_review import compare_example, completed_transport, preflight_summary
 from .research_preferences import (
     candidate_revision, checked_runtime_paths, load_preferences, preferences_path, remember_result,
     remember_selection, save_preferences,
@@ -36,6 +37,7 @@ class Workspace:
         self.events = queue.Queue()
         self.busy = self.scanning = False
         self.inventory = self.result_dir = self.cancel_path = self.launcher = None
+        self._submission = self._stop_requested = None
         self.figures = {}
         self.session = WorkspaceSession()
         self.keep_loaded = tk.BooleanVar(value=True)
@@ -185,6 +187,9 @@ class Workspace:
         self.example.set(RESEARCH_EXAMPLES[self.current]["label"] if named else "Custom input")
 
     def choose_example(self, event=None):
+        if self.busy:
+            self.sync_example()
+            return
         if self.example.get() == "Custom input":
             if Path(self.source.get()) == example_path(self.data, self.current):
                 self.source.set("")
@@ -201,6 +206,8 @@ class Workspace:
 
     def use_kl720_example(self):
         """Select an authenticated example without starting a job or uploading a model."""
+        if self.busy:
+            return
         try:
             path = prepare_example(self.data, self.current)
         except (OSError, ValueError) as exc:
@@ -244,9 +251,64 @@ class Workspace:
             return False
 
     def release_session(self):
-        self.session.close()
+        """Finish teardown before a model switch, scan or window close can proceed."""
+        import tkinter as tk
+
         self.release.configure(state="disabled")
+        if self.session.needs_close:
+            self.session_text.set("Releasing KL720…")
+            previous = self.busy
+            self.busy = True
+            errors = []
+
+            def retire():
+                try:
+                    self.session.close()
+                except Exception as exc:
+                    errors.append(str(exc) or "Unverified KL720 shutdown")
+
+            try:
+                if isinstance(self.root, tk.Misc):
+                    # Keep Tk painting and handling events without letting a
+                    # second submission or window close race teardown.
+                    finished = tk.BooleanVar(master=self.root)
+                    thread = threading.Thread(target=retire, daemon=True)
+                    thread.start()
+
+                    def check():
+                        if thread.is_alive():
+                            self.root.after(30, check)
+                        else:
+                            finished.set(True)
+
+                    controls = [
+                        *self.selectors, *self.input_buttons, self.example_box, self.input_box,
+                        self.keep, self.refresh, self.start, self.demo, self.check, self.resume,
+                        self.save_runtime_button,
+                    ]
+                    enabled = [widget for widget in controls if widget.instate(["!disabled"])]
+                    for widget in enabled:
+                        widget.state(["disabled"])
+                    try:
+                        self.root.after(1, check)
+                        self.root.wait_variable(finished)
+                    finally:
+                        for widget in enabled:
+                            widget.state(["!disabled"])
+                else:
+                    retire()
+            finally:
+                self.busy = previous
+            if errors:
+                self.session.shutdown_error = errors[0]
+                self.note(errors[0])
+        if self.session.shutdown_error:
+            self.session_text.set("KL720 shutdown unverified")
+            self.status.set(f"{self.session.shutdown_error} • Check the device and restart the workspace.")
+            self.start.configure(state="disabled")
+            return False
         self.session_text.set("KL720 released")
+        return True
 
     def selected(self, event=None):
         mode_changed = (event and event.widget == self.selectors[1]
@@ -309,6 +371,8 @@ class Workspace:
             self.release.configure(state="disabled")
         issues = research_usb_issues(self.inventory, self.current) if physical_batch and self.inventory else []
         ready = values and self.inventory and not self.busy and not issues
+        if self.backend.get() == NPU and self.session.shutdown_error:
+            ready = False
         self.demo.configure(state="disabled" if self.busy else "normal")
         checkable = (physical_batch and self.inventory and not self.busy
                      and not research_usb_issues(self.inventory, self.current, require_device=False))
@@ -429,7 +493,8 @@ class Workspace:
     def scan(self):
         if self.busy or self.scanning:
             return
-        self.release_session()
+        if not self.release_session():
+            return
         self.scanning = True
         self.refresh.configure(state="disabled")
         self.inventory = None
@@ -594,6 +659,9 @@ class Workspace:
             self.error(str(exc))
             return
         if job.hardware_requested:
+            if self.session.shutdown_error:
+                self.error("KL720 shutdown unverified. Check the device and restart the workspace.")
+                return
             prompt = f"Run the selected inputs on the KL720 with {self.model.get()}?"
             if job.output:
                 prompt += f"\n\nSave results to {job.output}"
@@ -601,6 +669,8 @@ class Workspace:
                 return
         self.busy = True
         self.job = job
+        self._submission = signal
+        self._stop_requested = None
         resident = self.keep_loaded.get() and self.mode.get() == RESEARCH and job.hardware_requested
         self.cancel_path = signal if resident or "--cancel-file" in job.argv else None
         self.cancel.configure(text="Stop KL720" if resident else "Stop after current image")
@@ -624,16 +694,18 @@ class Workspace:
             try:
                 p = run_workflow(job, settings, self.repo, lambda s: self.events.put(("log", s)),
                                  session=self.session if resident else None, cancel_file=signal)
-                self.events.put(("done", p))
+                kind, value = "done", p
             except Exception as exc:
-                self.events.put(("error", str(exc)))
+                kind, value = "error", str(exc)
+            self.events.put((kind, value, signal, self.session.session_id if resident else None))
         threading.Thread(target=worker, daemon=True).start()
 
     def stop(self):
-        if self.cancel_path:
+        if self.busy and self.cancel_path and self._stop_requested != self.cancel_path:
             try:
                 self.cancel_path.parent.mkdir(parents=True, exist_ok=True)
                 self.cancel_path.touch(exist_ok=False)
+                self._stop_requested = self.cancel_path
                 self.cancel.configure(state="disabled")
                 self.status.set("Stopping at a safe boundary. An export in progress will finish."
                                 if self.job.hardware_requested else
@@ -666,16 +738,36 @@ class Workspace:
             path = next((folder / filename for filename in ("receipt.json", "hardware_receipt.json",
                         "replay_receipt.json", "launcher_receipt.json") if (folder / filename).is_file()),
                         folder / "receipt.json")
-            receipt = json.loads(path.read_bytes()) if path.is_file() else {}
+            raw = path.read_bytes() if path.is_file() else None
+            if self.session.export_path == folder and (
+                path.name != "receipt.json" or not raw
+                or hashlib.sha256(raw).hexdigest() != self.session.export_digest
+            ):
+                raise ValueError("The completed KL720 export receipt changed after verification.")
+            receipt = json.loads(raw) if raw is not None else {}
+            if not isinstance(receipt, dict):
+                raise ValueError("Invalid result receipt.")
             if receipt.get("status") == "offline_preflight" and receipt.get("schema") == "research_usb_measurements_v1":
                 self.show_input_check(folder, receipt)
                 return
             checksums = receipt.get("exports", receipt.get("outputs", {}))
-            if (receipt.get("schema") == "research_usb_measurements_v1"
-                    and receipt.get("transport_receipt_sha256")
-                    and receipt.get("status") in ("complete", "failed")):
+            has_diagnostics = receipt.get("status") == "failed" and receipt.get("transport_receipt_sha256")
+            # A missing or changed schema must not turn a physical export
+            # into an unchecked generic CSV folder.
+            usb_files = (folder / "transport/receipt.json").is_file()
+            plan_file = (folder / "inputs/plan.json").is_file()
+            usb_export = (receipt.get("schema") == "research_usb_measurements_v1"
+                          or (usb_files and plan_file)
+                          or (receipt.get("backend") == "kl720" and (usb_files or plan_file)))
+            if usb_export and receipt.get("status") not in ("complete", "failed", "cancelled"):
+                raise ValueError("Invalid KL720 result status or missing host receipt.")
+            if usb_export and (receipt.get("status") == "complete" or has_diagnostics):
                 timing = physical_timings(folder, receipt, launcher=launcher)
                 if receipt["status"] == "complete":
+                    checksums = receipt.get("outputs")
+                    if (not isinstance(checksums, dict) or not checksums.get("measurements.csv")
+                            or not (folder / "measurements.csv").is_file()):
+                        raise ValueError("Missing KL720 measurement table or its recorded hash.")
                     try:
                         comparison = compare_example(folder, receipt, self.data)
                     except (OSError, KeyError, ValueError, TypeError, IndexError) as exc:
@@ -721,7 +813,8 @@ class Workspace:
             evidence = "recorded file hashes" if checksums else "original runner files • review provenance"
             self.status.set(f"{receipt.get('status', 'Review output files')} • {evidence} • {folder}")
             self.remember_review(folder)
-        except (OSError, ValueError, KeyError, TypeError, StopIteration) as exc:
+            return True
+        except (OSError, ValueError, KeyError, TypeError, StopIteration, AttributeError, IndexError) as exc:
             self.error(str(exc))
 
     def show_overlay(self):
@@ -786,9 +879,11 @@ class Workspace:
     def poll(self):
         while True:
             try:
-                kind, value = self.events.get_nowait()
+                kind, value, *origin = self.events.get_nowait()
             except queue.Empty:
                 break
+            if origin and origin[0] != self._submission:
+                continue  # Stale or already consumed completion.
             if kind == "inventory":
                 self.scanning = False
                 self.inventory = value
@@ -822,8 +917,17 @@ class Workspace:
                 except (ValueError, KeyError, ZeroDivisionError):
                     pass
             else:
-                self.busy = False
+                if not self.busy:
+                    continue
+                # Stop can arrive after execute() checked the marker and queued
+                # the verified export. Retire only the still-loaded owner of this job.
+                stopped = (self.cancel_path is not None and self.job.hardware_requested
+                           and (self._stop_requested == self.cancel_path or self.cancel_path.is_file()))
+                self._submission = self._stop_requested = self.cancel_path = None
                 self.cancel.configure(state="disabled")
+                if stopped and self.session.active and (not origin or origin[1] == self.session.session_id):
+                    self.release_session()
+                self.busy = False
                 self.refresh.configure(state="normal")
                 for box in self.selectors:
                     box.configure(state="readonly")
@@ -848,15 +952,26 @@ class Workspace:
                     self.result_dir = output
                     if rec["exit_code"] == 0:
                         self.progress.set(100)
-                        self.review(self.result_dir, launcher=rec)
+                        opened = self.review(self.result_dir, launcher=rec)
+                        if stopped and opened:
+                            self.status.set(f"{self.status.get()} • {self.session_text.get()}")
                     elif rec["exit_code"] == 130:
                         self.review(self.result_dir)
-                        self.status.set("KL720 stopped and released. Start a new batch when ready."
-                                        if self.job.hardware_requested else
-                                        "Batch stopped. Select the same inputs and Resume CPU batch.")
+                        if not self.job.hardware_requested:
+                            self.status.set("Batch stopped. Select the same inputs and Resume CPU batch.")
+                        elif self.session.shutdown_error or self.session.active:
+                            self.status.set("KL720 shutdown unverified. Check the device and restart the workspace.")
+                        else:
+                            self.status.set("KL720 stopped and released. Start a new batch when ready.")
                     else:
                         if self.job.hardware_requested and (self.result_dir / "receipt.json").is_file():
-                            self.review(self.result_dir, launcher=rec)
+                            opened = self.review(self.result_dir, launcher=rec)
+                            if (opened and self.session.shutdown_error
+                                    and self.session.export_path == self.result_dir):
+                                self.progress.set(100)
+                                self.status.set("Export saved • KL720 shutdown unverified • "
+                                                f"Check the device and restart the workspace • {self.result_dir}")
+                                continue
                         reason = rec.get("error") or "See Runtime and log."
                         for receipt in ("transport/receipt.json", "receipt.json"):
                             file = self.result_dir / receipt
@@ -873,8 +988,8 @@ class Workspace:
                 else:
                     self.error(value)
         if not self.busy and self.session.model and not self.session.active:
-            self.release_session()
-            self.status.set("KL720 host exited. Check the device before starting a new run.")
+            if self.release_session():
+                self.status.set("KL720 host exited. Check the device before starting a new run.")
         self._poll_id = self.root.after(100, self.poll)
 
     def close(self):
@@ -882,17 +997,22 @@ class Workspace:
             self.status.set("A job is active. Use Stop when available or wait for the guarded runner to finish.")
         else:
             self.remember_current()
-            self.release_session()
+            if not self.release_session():
+                from tkinter import messagebox
+                messagebox.showwarning("KL720 shutdown unverified", self.status.get(), parent=self.root)
             self.root.after_cancel(self._poll_id)
             self.root.destroy()
 
 
 def physical_timings(folder, receipt, *, launcher=None):
     """Show only timings actually recorded by the host or its authenticated worker."""
-    path = folder / "transport" / "receipt.json"
-    if sha256(path) != receipt["transport_receipt_sha256"]:
-        raise ValueError("The USB timing receipt differs from its recorded hash.")
-    worker = json.loads(path.read_bytes())
+    if receipt.get("status") == "complete":
+        worker = completed_transport(folder, receipt)
+    else:
+        path = folder / "transport" / "receipt.json"
+        if sha256(path) != receipt["transport_receipt_sha256"]:
+            raise ValueError("The USB timing receipt differs from its recorded hash.")
+        worker = json.loads(path.read_bytes())
     rows = worker["rows"]
     submitted = worker.get("submitted", receipt.get("submitted"))
     startup_ms = launch_ms = None

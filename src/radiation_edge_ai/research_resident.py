@@ -81,7 +81,8 @@ class Transport:
 
     def close(self):
         if self.link:
-            self.link.close()
+            return self.link.close()
+        return None
 
     def exchange(self, args, plan, digest, out):
         from .research_session_proof import upload_verified
@@ -105,7 +106,7 @@ class Transport:
                 command.extend(["--port", str(args.port)])
             _stage("Initializing the KL720 runtime and checking device identity.")
             self.command = command
-            self.link = Link(command)
+            self.link = Link(command, role="worker", root=args.data_root)
         elif self.identity != identity:
             raise ValueError(
                 "The model or processing implementation changed. Start a fresh session."
@@ -148,6 +149,8 @@ class Transport:
         ):
             raise ValueError("Resident model identity or reply numbering changed")
         self.binding = binding
+        self.link.session_id = state["session_id"]
+        self.link.device_key = int(str(state["device"]["kn_number"]), 0)
         if identity != _identity(args.model, plan, args.data_root):
             raise ValueError("Processing configuration changed during KL720 execution")
         self.next_number += len(plan["rows"])
@@ -159,7 +162,7 @@ def _serve():
     from .audit_utils import sha256_file
 
     transport = Transport()
-    selected = None
+    selected = token = None
     try:
         while True:
             line = sys.stdin.readline(65537)
@@ -189,11 +192,26 @@ def _serve():
                 result.update(ok=True, receipt=str(receipt), receipt_sha256=sha256_file(receipt))
             except Exception as exc:
                 result.update(error=str(exc), cancelled=isinstance(exc, InterruptedError))
+            result["shutdown_owner"] = (
+                transport.link.shutdown_owner if transport.link is not None
+                else dict(session_id=None, device_key=None)
+            )
             print(json.dumps(result), flush=True)
             if not result["ok"]:
                 break
     finally:
-        transport.close()
+        # Forward success only after the worker acknowledged disconnect, exited
+        # with its descendants and gave up the device lock.
+        frame = dict(event="closed", role="host", request_id=token, ok=False,
+                     session_id=transport.binding[0] if transport.binding else None)
+        try:
+            closed = transport.close()
+            if closed and transport.binding is None:
+                frame["session_id"] = closed["session_id"]
+            frame.update(ok=True, device_key=closed["device_key"] if closed else None)
+        except RuntimeError as exc:
+            frame.update(error=str(exc))
+        print(json.dumps(frame), flush=True)
 
 
 class WorkspaceSession:
@@ -203,6 +221,8 @@ class WorkspaceSession:
         self._link = None
         self._key = None
         self._access = threading.Lock()
+        self.shutdown_error = None
+        self.export_path = self.export_digest = None
         self.model = None
         self.session_id = None
         self.submissions = 0
@@ -211,11 +231,22 @@ class WorkspaceSession:
     def active(self):
         return self._link is not None and self._link.alive
 
+    @property
+    def needs_close(self):
+        return self._link is not None
+
     def _retire(self):
-        if self._link is not None:
-            self._link.close()
+        if self.shutdown_error:
+            raise RuntimeError(self.shutdown_error)
+        link = self._link
         self._link = self._key = self.model = self.session_id = None
         self.submissions = 0
+        if link is not None:
+            try:
+                link.close()
+            except Exception as exc:
+                self.shutdown_error = str(exc) or "Unverified KL720 shutdown"
+                raise RuntimeError(self.shutdown_error) from exc
 
     def close(self):
         if not self._access.acquire(blocking=False):
@@ -226,7 +257,9 @@ class WorkspaceSession:
             self._access.release()
 
     def _start(self, job, repo, env):
-        return Link([job.argv[0], "-B", "-u", "-m", HOST], cwd=repo, env=env)
+        root = Path(job.argv[job.argv.index("--data-root") + 1])
+        return Link([job.argv[0], "-B", "-u", "-m", HOST], cwd=repo, env=env,
+                    role="host", root=root)
 
     def execute(self, job, repo, env, write, cancel_file):
         if cancel_file is None:
@@ -241,6 +274,9 @@ class WorkspaceSession:
         if not self._access.acquire(blocking=False):
             raise RuntimeError("The KL720 workspace already has an active batch")
         try:
+            if self.shutdown_error:
+                raise RuntimeError(self.shutdown_error)
+            self.export_path = self.export_digest = None
             args = job.argv[5:]
 
             def option(name):
@@ -288,7 +324,12 @@ class WorkspaceSession:
                 and state["session_id"] != self.session_id
             ):
                 raise ValueError("Invalid resident host response")
+            # Keep the independently checked host digest across a failed
+            # retirement or a Stop queued after this export completed.
+            self.export_path = Path(job.output)
+            self.export_digest = reply["receipt_sha256"]
             self.model, self.session_id = job.assay_id, state["session_id"]
+            self._link.session_id = self.session_id
             self.submissions += 1
             # A late Stop during export keeps the verified files, but releases
             # the device just like an earlier cancellation. Never retry.
@@ -296,7 +337,8 @@ class WorkspaceSession:
                 self._retire()
             return 0
         except BaseException:
-            self._retire()
+            if self._link is not None:
+                self._retire()
             raise
         finally:
             self._access.release()

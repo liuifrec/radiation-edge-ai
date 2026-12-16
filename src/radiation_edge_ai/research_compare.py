@@ -17,7 +17,7 @@ from .hardware.pretrained_models import model_record, verified_artifact
 from .hardware.spotiflow_plus import DLL_SHA
 from .hardware.spotiflow_transport import check_device
 from .research_assay_batch import GRAPHS
-from .research_session_proof import upload_verified
+from .research_session_proof import verified_start
 from .research_batch import _json, _table
 from .research_manifest import META
 from .research_usb_worker import MODEL_IDS, checked, neural16, tensor
@@ -51,15 +51,18 @@ def records(folder, data_root):
     checked(plan["model"] == model, "Receipt and plan select different models")
     transport = []
     if is_usb:
+        checked(receipt.get("transport_receipt_sha256"), "Missing KL720 transport receipt hash")
         registered = catalogue()[model]["artifacts"]["nef"][1]
         device = load(member(folder, "transport/receipt.json", receipt["transport_receipt_sha256"]))
+        start = verified_start(device, receipt)
         checked(
             receipt["schema"] == "research_usb_measurements_v1"
             and plan["schema"] == "research_usb_inputs_v1"
             and receipt["physical_execution"] is True
             and device["physical_execution"] is True
+            and device.get("schema", "research_usb_batch_v1") == "research_usb_batch_v1"
             and device["status"] == "complete"
-            and upload_verified(device, receipt)
+            and start is not None
             and device["runtime"] == "3.2.0"
             and device["dll_sha256"] == DLL_SHA
             and device["model"] == model
@@ -173,7 +176,7 @@ def records(folder, data_root):
                 header
                 == {
                     "product_id": 0x720,
-                    "inference_number": device.get("inference_start", 0) + i,
+                    "inference_number": start + i,
                     "crop_number": 0,
                     "num_output_node": 2 if model == SPOT else 1,
                 },

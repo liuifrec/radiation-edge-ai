@@ -25,7 +25,9 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
 
 1. Check **Development candidate** and the short revision in the title. The first
    launch reads current preferences. Candidate changes, including recent results,
-   go to a separate revision-specific file. The same external runtimes, registered
+   go to a separate revision-specific file. The advanced launcher also saves its
+   own settings per candidate. Setup refuses candidate activation for older
+   revisions that share these settings. The same external runtimes, registered
    assets and export root are used. Keep other KL720 clients closed, including
    frozen replay tools. Only cooperating research workers honor the device lock.
 2. Choose **Research inputs**, a qualified model and **KL720 USB**. Leave **Keep KL720
@@ -36,7 +38,10 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
    field sends nine windows. The session counter counts batches.
 4. Select a recent result and choose **Open selected**. Use **Release KL720**
    before switching to other device software. A model change, deselection, refresh,
-   exit, failed job or Stop retires the session. An export already in progress can
+   exit, failure during resident execution or Stop retires the session.
+   A change to the manifest detected before dispatch is rejected without a
+   device submission. The previous session may still be loaded. Check the
+   session indicator and release it if needed. An export in progress can
    finish after Stop. There is no automatic replay or CPU fallback.
 5. After 32 successful batch submissions, the workspace releases the session, including
    the complete anti-replay history. The next explicit submission loads a fresh
@@ -44,6 +49,24 @@ $folder = Join-Path $root ('candidates\kl720-' + $head.Substring(0,12))
    Close the workspace before changing runtimes, sources or registrations.
    Use smaller batches if a long preparation or export hits the 300-second
    worker inactivity timeout.
+
+## Confirming release
+
+Wait for **KL720 released**. The workspace checks the worker's disconnect
+acknowledgement, process exit and availability of the device lock. On Windows
+this includes the virtual environment launchers and their descendants.
+**KL720 shutdown unverified** blocks further device submissions in that workspace.
+Keep any completed export, inspect the log, check that no other client is using
+the device and reopen the workspace before submitting another job. There is
+no automatic retry. A Stop received while the final result is waiting for
+display still retires the matching session. If an export was saved before
+shutdown failed, check the existing result before considering another run.
+The launcher records the shutdown failure independently of the saved files.
+
+Saved one-shot results must start at reply zero. Historical receipts can omit
+the starting offset if their headers give the correct sequence. A reused job
+must have consistent resident-session evidence. This checks individual exports
+and does not establish that all earlier jobs are present.
 
 ## What was verified on December 15
 
@@ -82,5 +105,6 @@ the permanent preferences independently of the candidate.
 For removal, close the candidate and confirm the full commit, source and
 `development_candidate` flag in its receipt. In Explorer move only its
 `candidates\kl720-<12 hex>` directory to the Recycle Bin and, optionally, its
-`config\research_workspace-<40 hex>.json` file. Preserve exports, evidence,
+`config\research_workspace-<40 hex>.json` and `config\desktop-<40 hex>.json`
+files for that revision if present. Preserve exports, evidence,
 models, environments and the entire `research-software` directory.

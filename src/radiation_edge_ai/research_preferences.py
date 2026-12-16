@@ -25,6 +25,20 @@ def preferences_path(data_root):
     return Path(data_root).expanduser().resolve() / "config" / name
 
 
+def advanced_preferences_path(data_root, *, for_read=False):
+    """Seed candidates from legacy settings until they save their own copy."""
+    config = Path(data_root).expanduser().resolve() / "config"
+    revision = candidate_revision()
+    if revision:
+        path = config / f"desktop-{revision}.json"
+        # Settings.save resolves the destination before its atomic replacement.
+        if path.is_symlink():
+            raise ValueError("Candidate settings must have their own file")
+        if not for_read or path.exists():
+            return path
+    return config / "desktop.json"
+
+
 def empty_preferences():
     return {"schema": SCHEMA, "last_model": "", "selections": {}, "runtimes": {},
             "recent_results": []}

@@ -66,6 +66,7 @@ class Session:
         self.session_id = uuid.uuid4().hex
         self.ownership = ExitStack()
         self.closed = False
+        self.close_error = self.owned_key = None
         self.identity = None
         self.sources = decoder_files()
         self.requests, self.plans = set(), set()
@@ -73,8 +74,14 @@ class Session:
         self.load_request_id = None
 
     def close(self):
+        if self.closed:
+            return
         self.closed = True
-        self.ownership.close()
+        try:
+            self.ownership.close()
+        except Exception as exc:
+            self.close_error = f"PLUS disconnect failed: {exc}"
+            raise
 
     def _path(self, value):
         path = Path(value)
@@ -117,6 +124,7 @@ class Session:
         state.update(runtime=version, plus_identity_ms=elapsed, dll_sha256=worker.DLL_SHA)
         active()
         self.ownership.enter_context(worker.device_lock(self.root, self.kn))
+        self.owned_key = self.kn
         start = perf_counter()
         selected = worker.usb.select_kl720(worker.usb.scan_descriptors(self.kp), self.port)
         state["device"] = selected.get_member_variable_dict()
@@ -222,7 +230,7 @@ class Session:
         out.mkdir(parents=True, exist_ok=False)
         return plan, out, cancel
 
-    def request(self, req, emit):
+    def request(self, req, emit, *, close_on_failure=True):
         key = req.get("request_id") if isinstance(req, dict) else None
         terminal = {
             "event": "result",
@@ -294,7 +302,7 @@ class Session:
             )
         except (ValueError, TypeError, OSError, RuntimeError, OverflowError) as exc:
             terminal.update(error=repr(exc))
-        if not terminal["ok"]:
+        if not terminal["ok"] and close_on_failure:
             try:
                 self.close()
             except Exception as exc:  # noqa: BLE001 - retain the receipt on vendor cleanup failure
@@ -303,18 +311,37 @@ class Session:
 
 
 def serve(session, stream, emit):
+    token = None
     try:
         while True:
             line = stream.readline(65537)
             if not line:
                 return 0
             checked(len(line) <= 65536 and line.endswith("\n"), "Invalid USB request frame")
-            result = session.request(json.loads(line), emit)
+            message = json.loads(line)
+            token = message["request_id"]
+            # Let the parent start its close deadline before vendor teardown,
+            # even when a failed or cancelled request ends the session.
+            result = session.request(message, emit, close_on_failure=False)
+            # Connection may have succeeded even when the first request failed.
+            # Report actual lock ownership before attempting vendor teardown.
+            result["shutdown_owner"] = dict(session_id=session.session_id, device_key=session.owned_key)
             emit(result)
             if not result["ok"]:
-                return 1
+                # The request failure was delivered in the terminal frame.
+                return 0
     finally:
-        session.close()
+        try:
+            session.close()
+        except Exception:
+            # Report the stored disconnect failure separately from the job.
+            if not session.close_error:
+                raise
+        emit(dict(
+            event="closed", role="worker", request_id=token, session_id=session.session_id,
+            device_key=session.owned_key, ok=session.close_error is None,
+            error=session.close_error,
+        ))
 
 
 def main():
