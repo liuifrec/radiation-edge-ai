@@ -100,6 +100,7 @@ def read_close(jobs, limit, owners):
     _require(re.fullmatch("[0-9a-f]{32}", last), "Invalid last_request_id")
     # Cancellation or a failed request can close a session after earlier exports.
     if last != expected[-1]["request_id"]:
+        _require(len(expected) < limit, "No later request is possible after the submission limit")
         _require(record["reason"] in ("stop", "failure") and last not in pins,
                  "Close does not match the final request")
     supplied = [job["request_id"] for job in jobs]

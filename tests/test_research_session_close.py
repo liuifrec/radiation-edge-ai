@@ -145,3 +145,55 @@ def test_conflicting_duplicate_json_keys_in_close(tmp_path):
     report = verify_session([folder])
     assert report["status"] == "contradictory" and report["cleanup"] == "unknown"
     assert "Duplicate JSON key" in report["errors"][0]["message"]
+
+
+@pytest.mark.parametrize("damage", ["changed_reuse", "duplicate_reuse", "upload_copy_first"])
+def test_unverified_close_warning_is_independent_of_selection_errors(tmp_path, damage, capsys):
+    import shutil
+    from queue import Queue
+
+    from radiation_edge_ai.research_session_dialog import _verify
+
+    first, other = export(tmp_path), export(tmp_path, 1)
+    seal(first, other, failed=True)
+    folders = [first, other]
+    assert verify_session(folders)["cleanup"] == "unverified"
+    if damage == "changed_reuse":
+        path = other / "receipt.json"
+        path.write_bytes(path.read_bytes() + b"\n")
+    elif damage == "duplicate_reuse":
+        folders.append(shutil.copytree(other, tmp_path / "extra"))
+    else:
+        copy = shutil.copytree(first, tmp_path / "extra")
+        (copy / NAME).unlink()
+        folders.insert(0, copy)
+    assert cli.main(["verify-session", *map(str, folders), "--json"]) == 3
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "contradictory" and not report["ok"]
+    assert report["cleanup"] == "unverified"
+    assert cli.main(["verify-session", *map(str, folders)]) == 3
+    assert "Shutdown was not verified" in capsys.readouterr().out
+    output = Queue()
+    _verify(folders, output)
+    summary, details = output.get_nowait()
+    assert "contradictory" in summary and "unverified" in summary
+    assert "Check the device and shutdown log before reuse." in details
+
+
+@pytest.mark.parametrize("reason", ["stop", "failure"])
+def test_no_unexported_request_after_last_permitted_submission(tmp_path, reason, capsys):
+    from radiation_edge_ai.research_resident import MAX_SUBMISSIONS
+
+    folders = [export(tmp_path, start=i) for i in range(MAX_SUBMISSIONS)]
+    path = seal(*folders)
+    record = json.loads(path.read_bytes())
+    record["reason"] = reason
+    path.write_text(json.dumps(record))
+    # A stop or failure during retirement can refer to the final successful request.
+    assert verify_session(folders)["ok"]
+    record["last_request_id"] = "b" * 32
+    path.write_text(json.dumps(record))
+    code = cli.main(["verify-session", *map(str, folders), "--json"])
+    report = json.loads(capsys.readouterr().out)
+    assert (code, report["status"], report["ok"]) == (3, "contradictory", False)
+    assert report["errors"][0]["field"] == NAME
