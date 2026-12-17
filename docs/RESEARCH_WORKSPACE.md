@@ -47,6 +47,9 @@ Choose a CPU backend explicitly for a CPU batch. **Stop after current image** pr
 
 Each pipeline remembers its input location, input mode and selected backend between sessions. Restoring these selections does not start inference. **Measurements → Recent results → Open selected** reopens one of the ten most recent result directories. **Settings** can save paths to existing NASA, DNAi, Spotiflow and Kneron PLUS Python interpreters. Select **Save and refresh** after changing them. A missing explicitly configured interpreter is reported rather than replaced with another runtime. The permanent application uses `config/research_workspace.json` under the data root. A staged development candidate starts from those preferences and saves to `config/research_workspace-<commit>.json`. To reopen results from another revision, choose **Open result folder…**. Scientific settings and receipts remain separate.
 
+For scheduled NASA arrivals, the development [acquisition queue](KL720_ACQUISITION_QUEUE.md)
+checks paired R1 and Spotiflow inputs offline by default. It runs from the source checkout.
+
 ### Audit saved KL720 sessions
 
 In **Measurements → Verify session**, select saved KL720 batches from Recent results. Use Ctrl or Shift for multiple selections, or **Add folder…** for older or relocated batches. Include the original upload. Choose **Verify selected**. The check runs in the background and shows the upload, reuses, reply ranges and any problem folders. **Remove from list** only changes this dialog. You can close it during a check without changing the current result or running inference.
