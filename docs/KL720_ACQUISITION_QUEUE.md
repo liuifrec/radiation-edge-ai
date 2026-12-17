@@ -106,6 +106,11 @@ starting the next. Expect 22 uploads, 22 replies and 21 model transitions.
 Use `python @q --execute --timings` to recheck the saved evidence. Only a
 complete physical run in one invocation with no retries, reconciliation or
 missed deliveries beyond the scheduled omission is eligible.
+Every arrival and job must carry the same invocation ID. Pausing after
+intake and resuming before the first dispatch disqualifies the timing
+report. Older journals without intake IDs still support `--verify-only`
+and `--verify-pair`. Keep their original records and use a fresh replay
+if a new uninterrupted timing report is needed.
 
 - The measurement window starts at the first arrival and ends after the last
   pair recheck, before the final journal write. Each field spans intake through

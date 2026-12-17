@@ -251,7 +251,7 @@ def run(schedule, inputs, data_root, out, *, physical=False, capacity=2, resume=
                 return _summary(state, "at_capacity")
             visit = visits[index]
             entry = dict(index=index, id=visit["id"], simulated_arrival_min=visit["simulated_arrival_min"],
-                         arrived=_stamp(), jobs=[], status="missed")
+                         arrived=_stamp(), run_id=run_id, jobs=[], status="missed")
             if visit["delivered"]:
                 try:
                     entry["intake"] = intake.stage(visit, inputs, _folder(out, index) / "inputs", scratch=out)

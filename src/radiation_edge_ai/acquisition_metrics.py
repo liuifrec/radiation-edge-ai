@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from pathlib import Path
 from statistics import median
 
@@ -35,19 +36,28 @@ def timings(state, out: Path, visits):
     arrivals = state["arrivals"]
     _require(state["settings"]["physical"] and not state["intent"] and not state["rejections"]
              and len(arrivals) == len(visits) and all(e["status"] in ("complete", "missed") for e in arrivals))
-    records, pairs, runs, devices = [], [], set(), set()
-    origin = previous = _ns(arrivals[0]["arrived"])
+    records, pairs, devices = [], [], set()
+    origin = previous = earliest = _ns(arrivals[0]["arrived"])
+    run_id = arrivals[0].get("run_id")
     for entry in arrivals:
+        # The clock starts at intake. A pause before the first dispatch
+        # leaves a single job run ID even when the window spans two runs.
+        if not isinstance(entry.get("run_id"), str) or not re.fullmatch("[0-9a-f]{32}", entry["run_id"]):
+            raise ValueError("Cannot verify uninterrupted timing without an intake run ID. "
+                             "Use --verify-only to check historical results.")
+        _require(entry["run_id"] == run_id)
         arrived = _ns(entry["arrived"])
-        _require(arrived >= previous)
+        _require(arrived >= earliest)
         if entry["status"] == "missed":
+            # Preserve the previous job finish for the completion interval.
+            earliest = arrived
             continue
         ready = _ns(entry["ready"])
         _require(ready >= arrived)
         limit = ready
         for job in entry["jobs"]:
             proof = job["proof"]
-            runs.add(job.get("run_id"))
+            _require(job.get("run_id") == run_id)
             devices.add(proof["instrument_sha256"])
             begin, end = _ns(job["start"]), _ns(job["finish"])
             _require(not job["reconciled"] and limit <= begin < end)
@@ -61,10 +71,10 @@ def timings(state, out: Path, visits):
                                 service_ms=(end - begin) / 1e6, load_ms=_ms(worker["load_ms"]),
                                 send_receive_ms=_ms(worker["rows"][0]["send_receive_ms"]),
                                 completion_interval_ms=(end - previous) / 1e6 if transition else None))
-            limit = previous = end
+            limit = previous = earliest = end
         pairs.append(dict(item_id=entry["id"], intake_ms=(ready - arrived) / 1e6,
                           acquisition_ms=(previous - arrived) / 1e6))
-    _require(len(runs) == len(devices) == 1 and all(runs) and previous > origin and len(pairs) >= 2)
+    _require(len(devices) == 1 and previous > origin and len(pairs) >= 2)
     window_ms = (previous - origin) / 1e6
     return dict(window_ms=window_ms, acquisitions_per_second=1000 * len(pairs) / window_ms,
                 acquisition_ms=_stats([p["acquisition_ms"] for p in pairs]),

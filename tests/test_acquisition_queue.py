@@ -271,8 +271,9 @@ def test_interruption_after_release_of_second_job(replay, monkeypatch):
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("paused", [False, True])
-def test_timings_exclude_restarts_and_count_switch_directions(replay, monkeypatch, paused):
+@pytest.mark.parametrize("pause", ["none", "after_r1", "after_intake", "at_capacity", "legacy",
+                                   "missed_invocation", "missed_time", "numeric_ids"])
+def test_timings_exclude_restarts_and_count_switch_directions(replay, monkeypatch, pause):
     import hashlib
 
     args, calls = replay
@@ -289,14 +290,47 @@ def test_timings_exclude_restarts_and_count_switch_directions(replay, monkeypatc
         return proof
 
     monkeypatch.setattr(queue.executor, "execute", timed)
-    if paused:
-        queue.run(*args, physical=True, stop_after_job=1)
-    queue.run(*args, physical=True, resume=paused)
-    if paused:
+    options = dict(physical=True, capacity=1 if pause == "at_capacity" else 2)
+    if pause == "after_r1":
+        queue.run(*args, **options, stop_after_job=1)
+    elif pause == "after_intake":
+        staged = queue.run(*args, **options, intake_only=True, stop_after_arrival=1)
+        assert staged["pending"] == 1 and not calls
+    elif pause == "at_capacity":
+        staged = queue.run(*args, **options, intake_only=True)
+        assert staged["status"] == "at_capacity" and staged["pending"] == 1 and not calls
+    done = queue.run(*args, **options, resume=pause in ("after_r1", "after_intake", "at_capacity"))
+    assert done["status"] == "complete" and len(calls) == len(set(calls)) == 8
+    if pause in ("missed_invocation", "missed_time", "numeric_ids"):
+        path = args[-1] / "queue.json"
+        state = json.loads(path.read_bytes())["queue"]
+        entries = state["arrivals"]
+        if pause == "missed_invocation":
+            entries[3]["run_id"] = "0" * 32
+        elif pause == "missed_time":
+            entries[3]["arrived"]["monotonic_ns"] = entries[4]["arrived"]["monotonic_ns"] + 1
+        else:
+            # Python considers True and 1 equal. Neither is an invocation ID.
+            for entry in entries:
+                entry["run_id"] = True
+                for job in entry["jobs"]:
+                    job["run_id"] = 1
+        queue._save(path, state)
+    if pause == "legacy":
+        # Historical entries have dispatch IDs but no evidence linking intake to a run.
+        path = args[-1] / "queue.json"
+        state = json.loads(path.read_bytes())["queue"]
+        for entry in state["arrivals"]:
+            entry.pop("run_id", None)
+        queue._save(path, state)
+    if pause != "none":
+        assert queue.run(*args, **options, verify_only=True)["status"] == "verified"
+        assert queue.run(*args, **options, verify_pair=1)["pair"]["status"] == "physical_verified"
         with pytest.raises(ValueError, match="uninterrupted"):
-            queue.run(*args, physical=True, timing_report=True)
+            queue.run(*args, **options, timing_report=True)
+        assert len(calls) == 8
     else:
-        report = queue.run(*args, physical=True, timing_report=True)["timings"]
+        report = queue.run(*args, **options, timing_report=True)["timings"]
         assert report["acquisition_ms"]["n"] == 4
         assert report["by_model"]["r1"]["load_ms"]["median"] == 4
         assert report["completion_interval_ms"]["r1_to_spotiflow"]["n"] == 4
