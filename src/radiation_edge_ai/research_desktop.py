@@ -792,11 +792,12 @@ class Workspace:
                         raise ValueError("Missing KL720 measurement table or its recorded hash.")
                     if self.session.shutdown_error and self.session.export_path == folder:
                         # Only assure the operator that an export survived a failed
-                        # retirement after checking its cases and secondary files.
+                        # retirement after checking transport files, cases and tables.
                         from .research_kl720_review import completed_batch
-                        from .research_session_audit import verify_outputs
+                        from .research_session_audit import verify_outputs, verify_transport_files
 
                         plan, worker = completed_batch(folder, receipt, receipt["model"])
+                        verify_transport_files(folder.resolve(), plan, worker)
                         verify_outputs(folder.resolve(), receipt, plan, worker)
                     else:
                         # Ordinary submissions need no additional scan of the cases.

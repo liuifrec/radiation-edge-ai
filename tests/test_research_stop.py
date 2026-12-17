@@ -234,6 +234,9 @@ def test_cancelled_job_cannot_claim_release_after_failed_shutdown(workspace, tmp
     ("rotation", "summary_changed"), ("queued", "summary_missing"),
     ("export", "array_changed"), ("rotation", "array_missing"),
     ("rotation", "host_list"), ("rotation", "worker_null"),
+    ("rotation", "raw_missing"), ("rotation", "raw_changed"),
+    ("queued", "input_missing"), ("queued", "input_changed"),
+    ("export", "output_missing"), ("export", "output_changed"),
 ])
 def test_shutdown_error_keeps_launcher_and_export_outcomes_separate(monkeypatch, workspace, boundary, damage):
     """Use real launcher and review callbacks with a synthetic single-image run."""
@@ -313,6 +316,14 @@ def test_shutdown_error_keeps_launcher_and_export_outcomes_separate(monkeypatch,
         (out / "receipt.json").write_bytes(receipt)
     elif damage == "worker_null":
         (out / "transport/receipt.json").write_bytes(b"null")
+    elif damage:
+        part, change = damage.split("_")
+        file = out / {"input": "inputs/input-00000.npy", "output": "transport/output-00000.npy",
+                      "raw": "transport/00000.bin"}[part]
+        if change == "missing":
+            file.unlink()
+        else:
+            file.write_bytes(b"changed")
     ui.root.after.reset_mock()
     desktop.Workspace.poll(ui)
     ui.root.after.assert_called_with(100, ui.poll)

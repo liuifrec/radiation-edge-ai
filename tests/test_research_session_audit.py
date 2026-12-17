@@ -302,3 +302,40 @@ def test_jointly_resealed_records_still_require_consistency(tmp_path, fault):
     record["transport_receipt_sha256"] = save(transport, worker)
     save(host, record)
     assert verify_session([folder])["status"] == "contradictory"
+
+
+@pytest.mark.parametrize("edit", ["host", "transport", "integral_scale"])
+def test_legacy_copy_does_not_become_an_independent_upload(tmp_path, capsys, edit):
+    first = export(tmp_path, session=0)
+    copy = shutil.copytree(first, tmp_path / "copy")
+    assert verify_session([first, copy])["status"] == "contradictory"
+    host = copy / "receipt.json"
+    if edit == "host":
+        host.write_bytes(host.read_bytes() + b"\n")
+    else:
+        transport = copy / "transport/receipt.json"
+        record = json.loads(host.read_bytes())
+        data = json.loads(transport.read_bytes())
+        if edit == "integral_scale":
+            quant = data["descriptors"]["input"]["quantization_parameters"]["data"]
+            scale = quant["quantized_fixed_point_descriptor_list"]["0"]["scale"]
+            assert type(scale["value"]) is float and scale["value"] == 1.0
+            scale["value"] = 1
+        record["transport_receipt_sha256"] = save(transport, json.dumps(data, indent=2))
+        save(host, record)
+    assert verify_session([copy])["ok"]
+    code = cli.main(["verify-session", str(first), str(copy), "--json"])
+    report = json.loads(capsys.readouterr().out)
+    assert (code, report["status"], report["ok"]) == (3, "contradictory", False)
+    group, = report["sessions"]
+    assert group["uploads"] == group["batches"] == group["images"] == group["tensors"] == 1
+    assert any(e["field"] == "transport/receipt.json" and e["path"] == str(copy) for e in report["errors"])
+
+
+def test_independent_legacy_transports_can_repeat_the_same_input(tmp_path):
+    first = export(tmp_path, session=0)
+    repeat = export(tmp_path / "separate", session=0)
+    assert (first / "inputs/input-00000.npy").read_bytes() == (repeat / "inputs/input-00000.npy").read_bytes()
+    assert (first / "transport/receipt.json").read_bytes() != (repeat / "transport/receipt.json").read_bytes()
+    report = verify_session([first, repeat])
+    assert report["ok"] and len(report["sessions"]) == 2

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -183,6 +184,36 @@ def verify_outputs(folder, host, plan, worker):
                      f"items[{i}].{key}", "Prepared tensor identity differs")
 
 
+def verify_transport_files(folder, plan, worker):
+    """Check the staged inputs, decoded outputs and raw buffers for a completed batch."""
+    for i, (row, reply) in enumerate(zip(plan["rows"], worker["rows"])):
+        tensor, output = f"input-{i:05d}.npy", f"output-{i:05d}.npy"
+        _require(row["tensor"] == tensor and reply["output"] == output,
+                 f"rows[{i}]", "Tensor or output name does not match batch position")
+        _file(folder, "inputs/" + tensor, row["tensor_sha256"])
+        _file(folder, "transport/" + output, reply["output_sha256"])
+        allocation = reply["raw"]["allocation"]
+        buffer = _file(folder, f"transport/{i:05d}.bin", allocation["sha256"])
+        _require(type(allocation["size_bytes"]) is int and allocation["size_bytes"] == buffer.stat().st_size,
+                 f"rows[{i}].raw.allocation.size_bytes", "Raw allocation size differs")
+
+
+def _legacy_identity(worker):
+    # Typed checks have already run on the original. A JSON rewrite can
+    # change whitespace, key order and the spelling of whole numbers.
+    def normalize(value):
+        if isinstance(value, dict):
+            return {k: normalize(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [normalize(v) for v in value]
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        return value
+
+    canonical = json.dumps(normalize(worker), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 def _job(folder):
     raw = _file(folder, "receipt.json").read_bytes()
     host = read_json(raw)
@@ -207,22 +238,14 @@ def _job(folder):
         _require(isinstance(sources, dict) and sources and all(
             name and re.fullmatch("[a-f0-9]{64}", digest) for name, digest in sources.items()
         ), "decoder_files_sha256", "Missing or malformed decoder inventory")
+    verify_transport_files(folder, plan, worker)
     for i, (row, reply) in enumerate(zip(plan["rows"], worker["rows"])):
-        tensor, output = f"input-{i:05d}.npy", f"output-{i:05d}.npy"
-        _require(row["tensor"] == tensor and reply["output"] == output,
-                 f"rows[{i}]", "Tensor or output name does not match batch position")
         header = reply["raw"]["header"]
         for key, value in (("num_output_node", 2 if model == SPOT else 1), ("crop_number", 0)):
             _require(type(header[key]) is int and header[key] == value,
                      f"rows[{i}].raw.header.{key}", "Unexpected physical reply header")
         _require(re.fullmatch("[a-f0-9]{64}", row["tensor_bytes_sha256"]),
                  f"rows[{i}].tensor_bytes_sha256", "Malformed tensor identity")
-        _file(folder, "inputs/" + tensor, row["tensor_sha256"])
-        _file(folder, "transport/" + output, reply["output_sha256"])
-        allocation = reply["raw"]["allocation"]
-        buffer = _file(folder, f"transport/{i:05d}.bin", allocation["sha256"])
-        _require(type(allocation["size_bytes"]) is int and allocation["size_bytes"] == buffer.stat().st_size,
-                 f"rows[{i}].raw.allocation.size_bytes", "Raw allocation size differs")
     verify_outputs(folder, host, plan, worker)
     digest = hashlib.sha256(raw).hexdigest()
     _file(folder, "receipt.json", digest)
@@ -230,6 +253,8 @@ def _job(folder):
     binding.update(check_transport(worker, model))
     binding.update(decoder_sha256=worker.get("decoder_sha256"), load_request_id=worker.get("load_request_id"),
                    device=kn, firmware=worker["system"]["firmware_version"])
+    if "session_id" not in worker:
+        binding["legacy_transport"] = _legacy_identity(worker)
     return dict(path=str(folder), receipt_sha256=digest, session_id=worker.get("session_id"),
                 request_id=worker.get("request_id"), binding=binding, images=len(host["items"]),
                 tensors=len(worker["rows"]), uploads=worker["model_uploads"], start=worker.get("inference_start", 0))
@@ -251,10 +276,10 @@ def _session(jobs, seen, requests, owners, errors):
         def issue(field, message, status="contradictory"):
             issues.append(dict(path=job["path"], field=field, message=message, status=status))
 
-        # Legacy one-shot receipts have no request or session UUID.
-        identity = job["request_id"] or job["receipt_sha256"]
+        identity = job["request_id"] or job["binding"]["legacy_transport"]
         if identity in seen:
-            issue("request_id", f"Duplicate of {seen[identity]}")
+            field = "request_id" if job["request_id"] else "transport/receipt.json"
+            issue(field, f"Duplicate of {seen[identity]}")
         seen[identity] = job["path"]
         load = requests.get(job["binding"]["load_request_id"])
         if load and (load["session_id"] != job["session_id"] or load["start"] != 0):
@@ -280,7 +305,16 @@ def _session(jobs, seen, requests, owners, errors):
                                message=f"Missing exported request {request}"))
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         issues.append(dict(path=first["path"], field=CLOSE_NAME, status="contradictory", message=str(exc)))
+        # A damaged reuse or duplicate selection cannot clear a shutdown warning
+        # independently pinned to an upload. Never recover a positive verdict.
+        if any(job["session_id"] and job["start"] == 0 and _failed_cleanup(job["path"]) == "unverified"
+               for job in jobs):
+            cleanup = "unverified"
     errors.extend(issues)
+    # Report every conflicting folder above but count an identical one-shot
+    # transport only once. Its copies provide no independent reply evidence.
+    if not first["session_id"]:
+        jobs = [first]
     return dict(session_id=first["session_id"], model=binding["model"], nef_sha256=binding["nef_sha256"],
                 load_request_id=binding["load_request_id"], runtime=binding["runtime"],
                 decoder_sha256=binding["decoder_sha256"], status=_status(issues), cleanup=cleanup,
@@ -327,7 +361,7 @@ def verify_session(paths):
                                cleanup=_failed_cleanup(path),
                                status="incomplete" if isinstance(exc, FileNotFoundError) else "contradictory"))
             continue
-        groups[job["session_id"] or job["receipt_sha256"]].append(job)
+        groups[job["session_id"] or job["binding"]["legacy_transport"]].append(job)
     requests = {job["request_id"]: job for jobs in groups.values() for job in jobs if job["request_id"]}
     owners = {request: job["session_id"] for request, job in requests.items()}
     sessions = [_session(group, seen, requests, owners, errors) for group in groups.values()]
