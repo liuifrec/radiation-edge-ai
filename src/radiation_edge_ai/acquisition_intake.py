@@ -128,7 +128,7 @@ def verify(visit, folder: Path, record: dict):
         raise ValueError("Acquisition receipt differs from the staged files")
 
 
-def stage(visit, inputs: Path, folder: Path) -> dict:
+def stage(visit, inputs: Path, folder: Path, *, scratch=None) -> dict:
     """Publish the full checked directory at once, never overwriting a prior delivery."""
     names = _layout(visit)
     inputs = Path(inputs).resolve(strict=True)
@@ -136,7 +136,9 @@ def stage(visit, inputs: Path, folder: Path) -> dict:
     if folder.resolve() != folder or inputs == folder or inputs in folder.parents:
         raise ValueError("Choose a separate, unlinked acquisition directory")
     folder.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=folder.parent, prefix=".intake-") as tmp:
+    # A process exit during intake can leave partial files. Keep them outside
+    # the arrival directory so they cannot block or masquerade as a job.
+    with TemporaryDirectory(dir=scratch or folder.parent, prefix=".intake-") as tmp:
         work = Path(tmp)
         for channel, name in names.items():
             entry = visit["inputs"][channel]

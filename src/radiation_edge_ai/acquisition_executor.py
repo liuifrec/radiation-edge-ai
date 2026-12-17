@@ -111,13 +111,17 @@ def verify(model: str, manifest: Path, output: Path, *, physical: bool = False) 
                 "Expected one upload, one reply and explicit release")
     else:
         _preflight(host, worker, output)
-    return dict(model=model, item_id=source["item_id"], physical=physical, status=host["status"],
+    proof = dict(model=model, item_id=source["item_id"], physical=physical, status=host["status"],
                 manifest_sha256=digest, receipt_sha256=hashlib.sha256(raw).hexdigest(),
                 launcher_sha256=hashlib.sha256(launch).hexdigest(), plan_sha256=host["plan_sha256"],
                 transport_receipt_sha256=host["transport_receipt_sha256"], uploads=host["model_uploads"],
                 submitted=worker.get("submitted", 0), verified_replies=worker.get("verified_replies", 0),
                 cleanup="verified" if physical else "not_applicable", session_id=host.get("session_id"),
                 request_id=host.get("request_id"), close_sha256=sha256_file(output / NAME) if physical else None)
+    if physical:
+        instrument = [int(str(worker["device"]["kn_number"]), 0), worker["system"]["firmware_version"]]
+        proof["instrument_sha256"] = hashlib.sha256(json.dumps(instrument).encode()).hexdigest()
+    return proof
 
 
 def execute(data_root: Path, model: str, manifest: Path, output: Path, *, physical: bool = False) -> dict:
@@ -141,16 +145,17 @@ def execute(data_root: Path, model: str, manifest: Path, output: Path, *, physic
     session = WorkspaceSession() if physical else None
     try:
         launcher = w.run_workflow(job, settings, repo, lambda line: None, session=session)
+        blob = launcher.read_bytes()
+        _launcher(blob, job.source_sha256, physical)
+        # Preserve the launch evidence before a verified release. Reconciliation
+        # still requires both this file and the independently checked close record.
+        with (output / _LAUNCH).open("xb") as stream:
+            stream.write(blob)
     finally:
         if session is not None:
             session.close()
-    blob = launcher.read_bytes()
-    _launcher(blob, job.source_sha256, physical)
     if session is not None:
         checked(not session.needs_close and not session.shutdown_error and not session.close_record_error
                 and session.export_digest == sha256_file(output / "receipt.json"),
                 "Session release or exported receipt unverified")
-    # Keep the launcher's exact source digest with the staged output after a directory rename.
-    with (output / _LAUNCH).open("xb") as stream:
-        stream.write(blob)
     return verify(model, manifest, output, physical=physical)

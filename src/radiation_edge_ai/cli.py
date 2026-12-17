@@ -304,6 +304,9 @@ def build_parser() -> argparse.ArgumentParser:
     action.add_argument("--intake-only", action="store_true", help="stage inputs up to capacity without dispatch")
     action.add_argument("--verify-only", action="store_true", help="recheck existing queue evidence without dispatch")
     action.add_argument("--reconcile", action="store_true", help="verify and commit one interrupted job without dispatch")
+    action.add_argument("--timings", action="store_true", help="audit one continuous physical replay without dispatch")
+    action.add_argument("--verify-pair", type=int, metavar="N",
+                        help="require both assays for one arrival (one-based), without dispatch")
     queue.add_argument("--stop-after-arrival", type=int, help="pause after arrival N, including missed visits")
     queue.add_argument("--stop-after-job", type=int, help="pause after N verified assay jobs")
 
@@ -795,7 +798,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:  # noqa: UP045
                 report = run_queue(
                     args.schedule, args.inputs, args.data_root, args.out, physical=args.execute,
                     capacity=args.capacity, resume=args.resume, intake_only=args.intake_only,
-                    verify_only=args.verify_only, reconcile=args.reconcile,
+                    verify_only=args.verify_only, verify_pair=args.verify_pair, reconcile=args.reconcile,
+                    timing_report=args.timings,
                     stop_after_arrival=args.stop_after_arrival, stop_after_job=args.stop_after_job,
                 )
             except (OSError, ValueError, KeyError, TypeError, RuntimeError, IndexError, AttributeError) as exc:

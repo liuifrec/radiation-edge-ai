@@ -79,6 +79,36 @@ def _proof(state, entry, model, proof):
                    f"Repeated {k} across isolated queue jobs")
 
 
+def _verify_entry(state, visit, entry, out):
+    """Bind both jobs to one immutable visit, including a shared FITC and instrument."""
+    jobs = entry["jobs"]
+    _check(len(jobs) <= len(MODELS) and entry["status"] == (
+        "complete" if len(jobs) == len(MODELS) else "ready"), "Incomplete or inconsistent assay membership")
+    intake.verify(visit, _folder(out, entry["index"]) / "inputs", entry["intake"])
+    for model, job in zip(MODELS, jobs):
+        proof = job["proof"]
+        _proof(state, entry, model, proof)
+        saved = executor.verify(model, *_job(out, entry, model), physical=state["settings"]["physical"])
+        _check(_digest(saved) == _digest(proof), "Committed job evidence changed")
+    if len(jobs) == len(MODELS) and state["settings"]["physical"]:
+        r1, spot = (job["proof"] for job in jobs)
+        _check(r1["instrument_sha256"] and r1["instrument_sha256"] == spot["instrument_sha256"],
+               "Pair uses different devices or firmware")
+
+
+def _pair(state, number):
+    _check(type(number) is int and 1 <= number <= len(state["arrivals"]), "Unknown arrival number")
+    entry = state["arrivals"][number - 1]
+    _check(state["intent"] is None and entry["status"] == "complete"
+           and tuple(job["proof"]["model"] for job in entry["jobs"]) == MODELS,
+           "Pair requires both R1 and Spotiflow for this delivery and no unresolved dispatch")
+    visit = entry["intake"]["visit"]
+    return dict(arrival=number, item_id=entry["id"], source_id=visit["source"], well=visit["well"],
+                target_label=visit["target_label"], fitc_sha256=visit["inputs"]["fitc"]["sha256"],
+                status="physical_verified" if state["settings"]["physical"] else "inputs_verified",
+                assays=[j["proof"] for j in entry["jobs"]])
+
+
 def _restore(path, settings, schedule):
     _check(path.resolve() == path, "Redirected queue checkpoint")
     envelope = read_json(path.read_bytes())
@@ -95,14 +125,7 @@ def _restore(path, settings, schedule):
         if not visit["delivered"]:
             _check(entry["status"] == "missed" and not jobs and "intake" not in entry, "Invalid missed visit")
             continue
-        _check(len(jobs) <= len(MODELS) and entry["status"] == ("complete" if len(jobs) == 2 else "ready"),
-               "Incomplete or inconsistent assay membership")
-        intake.verify(visit, _folder(path.parent, i) / "inputs", entry["intake"])
-        for model, job in zip(MODELS, jobs):
-            proof = job["proof"]
-            _proof(state, entry, model, proof)
-            saved = executor.verify(model, *_job(path.parent, entry, model), physical=settings["physical"])
-            _check(_digest(saved) == _digest(proof), "Committed job evidence changed")
+        _verify_entry(state, visit, entry, path.parent)
     if state["intent"] is not None:
         intent = state["intent"]
         _check(_next(state) == (intent["index"], intent["model"]), "Invalid pending job")
@@ -125,7 +148,10 @@ def _restore(path, settings, schedule):
 def _summary(state, outcome):
     entries = state["arrivals"]
     proofs = [job["proof"] for entry in entries for job in entry["jobs"]]
+    intent = state["intent"]
+    pending_dispatch = None if intent is None else dict(arrival=intent["index"] + 1, model=intent["model"])
     return dict(status=outcome, physical=state["settings"]["physical"], arrivals=len(entries),
+                count_scope="committed_jobs_only", pending_dispatch=pending_dispatch,
                 missed=sum(e["status"] == "missed" for e in entries),
                 pending=sum(e["status"] == "ready" for e in entries),
                 pairs=sum(e["status"] == "complete" for e in entries),
@@ -134,17 +160,22 @@ def _summary(state, outcome):
                 uploads=sum(p["uploads"] for p in proofs), needs_reconciliation=bool(state["intent"]))
 
 
-def _commit(state, entry, model, proof, *, reconciled):
+def _commit(state, entry, model, proof, visit, out, *, reconciled):
     _proof(state, entry, model, proof)
-    entry["jobs"].append(dict(start=state["intent"]["start"], finish=_stamp(), proof=proof,
-                              reconciled=reconciled))
+    entry["jobs"].append(dict(start=state["intent"]["start"], run_id=state["intent"].get("run_id"),
+                              proof=proof, reconciled=reconciled))
     if len(entry["jobs"]) == len(MODELS):
         entry["status"] = "complete"
+        # The first export may have changed while the second job was running.
+        # Keep the on-disk intent unresolved if either result fails this check.
+        _verify_entry(state, visit, entry, out)
+    entry["jobs"][-1]["finish"] = _stamp()
     state["intent"] = None
 
 
 def run(schedule, inputs, data_root, out, *, physical=False, capacity=2, resume=False,
-        reconcile=False, intake_only=False, verify_only=False, stop_after_arrival=None, stop_after_job=None):
+        reconcile=False, intake_only=False, verify_only=False, verify_pair=None, timing_report=False,
+        stop_after_arrival=None, stop_after_job=None):
     """Never retry an outstanding dispatch. Reconciliation only verifies its existing output."""
     visits = intake.load_schedule(Path(schedule))
     data_root = Path(data_root).resolve(strict=True)
@@ -153,16 +184,28 @@ def run(schedule, inputs, data_root, out, *, physical=False, capacity=2, resume=
            "Queue output must be under the external data root and separate from inputs")
     _check(type(physical) is bool and type(capacity) is int and 1 <= capacity <= len(visits),
            "Invalid queue mode or capacity")
-    _check(sum(map(bool, (reconcile, intake_only, verify_only))) <= 1, "Choose one queue operation")
+    _check(sum(map(bool, (reconcile, intake_only, verify_only, timing_report, verify_pair is not None))) <= 1,
+           "Choose one queue operation")
+    if timing_report or verify_pair is not None:
+        _check(not resume and stop_after_job is None and stop_after_arrival is None,
+               "Read-only reporting cannot be combined with dispatch options")
     _check(all(n is None or type(n) is int and n > 0 for n in (stop_after_arrival, stop_after_job)),
            "Stop positions are one-based")
     settings = dict(schema=SCHEMA, schedule_sha256=intake.SCHEDULE_SHA256, source=str(inputs),
                     physical=physical, capacity=capacity, root=str(data_root), output=str(out))
     path = out / "queue.json"
-    if verify_only:
+    if timing_report or verify_only or verify_pair is not None:
         state = _restore(path, settings, visits)
+        pair = _pair(state, verify_pair) if verify_pair is not None else None
+        result = _summary(state, "verified" if not state["intent"] else "unresolved")
+        if pair is not None:
+            result["pair"] = pair
+        if timing_report:
+            from .acquisition_metrics import timings
+            result["timings"] = timings(state, out, visits)
         _check(_digest(state) == read_json(path.read_bytes())["sha256"], "Queue changed during verification")
-        return _summary(state, "verified" if not state["intent"] else "unresolved")
+        return result
+    run_id = uuid4().hex
     if not resume and not reconcile:
         out.mkdir(parents=True, exist_ok=False)
     with _exclusive(out):
@@ -176,7 +219,7 @@ def run(schedule, inputs, data_root, out, *, physical=False, capacity=2, resume=
             index, model = _next(state)
             entry = state["arrivals"][index]
             proof = executor.verify(model, *_job(out, entry, model), physical=physical)
-            _commit(state, entry, model, proof, reconciled=True)
+            _commit(state, entry, model, proof, visits[index], out, reconciled=True)
             _save(path, state)
             return _summary(state, "reconciled")
         _check(state["intent"] is None, "Dispatch outcome unknown. Inspect and reconcile before resuming.")
@@ -193,10 +236,10 @@ def run(schedule, inputs, data_root, out, *, physical=False, capacity=2, resume=
                 intake.verify(visits[index], _folder(out, index) / "inputs", entry["intake"])
                 manifest, output = _job(out, entry, model)
                 _check(not output.exists(), "Unclaimed output already exists. Inspect before dispatch.")
-                state["intent"] = dict(index=index, model=model, start=_stamp())
+                state["intent"] = dict(index=index, model=model, start=_stamp(), run_id=run_id)
                 _save(path, state)
                 proof = executor.execute(data_root, model, manifest, output, physical=physical)
-                _commit(state, entry, model, proof, reconciled=False)
+                _commit(state, entry, model, proof, visits[index], out, reconciled=False)
                 _save(path, state)
                 continue
             index = len(entries)
@@ -211,7 +254,7 @@ def run(schedule, inputs, data_root, out, *, physical=False, capacity=2, resume=
                          arrived=_stamp(), jobs=[], status="missed")
             if visit["delivered"]:
                 try:
-                    entry["intake"] = intake.stage(visit, inputs, _folder(out, index) / "inputs")
+                    entry["intake"] = intake.stage(visit, inputs, _folder(out, index) / "inputs", scratch=out)
                 except (ValueError, OSError) as exc:
                     state["rejections"].append(dict(index=index, id=visit["id"], reason=str(exc), when=_stamp()))
                     _save(path, state)

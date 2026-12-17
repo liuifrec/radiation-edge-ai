@@ -29,7 +29,7 @@ def replay(tmp_path, delivery, monkeypatch):
                      status="complete" if physical else "offline_preflight",
                      uploads=int(physical), submitted=int(physical), verified_replies=int(physical),
                      cleanup="verified" if physical else "not_applicable",
-                     session_id=str(len(calls)), request_id=str(len(calls)))
+                     session_id=str(len(calls)), request_id=str(len(calls)), instrument_sha256="a" * 64)
         (output / "proof.json").write_text(json.dumps(proof))
         return proof
 
@@ -174,3 +174,132 @@ def test_tampered_journal_never_dispatches(replay):
     with pytest.raises(ValueError, match="checkpoint"):
         queue.run(*args, resume=True)
     assert not calls
+
+
+@pytest.mark.parametrize("physical", [True, False])
+def test_pair_is_stricter_than_a_valid_partial_journal(replay, physical):
+    args, calls = replay
+    queue.run(*args, physical=physical, stop_after_job=1)
+    assert queue.run(*args, physical=physical, verify_only=True)["pairs"] == 0
+    with pytest.raises(ValueError, match="both"):
+        queue.run(*args, physical=physical, verify_pair=1)
+    assert len(calls) == 1
+    queue.run(*args, physical=physical, resume=True, stop_after_arrival=4)
+    pair = queue.run(*args, physical=physical, verify_pair=2)["pair"]
+    assert pair["item_id"] == "sample-1"
+    assert pair["status"] == ("physical_verified" if physical else "inputs_verified")
+    assert [(p["model"], p["item_id"]) for p in pair["assays"]] == [
+        ("r1", "sample-1"), ("spotiflow", "sample-1")]
+    for bad in (0, 4, 5):
+        with pytest.raises(ValueError):
+            queue.run(*args, physical=physical, verify_pair=bad)
+    assert len(calls) == 6
+
+
+@pytest.mark.parametrize("fault", ["other_field", "other_device", "lost_r1", "changed_fitc"])
+def test_no_pair_commit_if_independent_jobs_no_longer_match(replay, monkeypatch, fault):
+    args, calls = replay
+    execute = queue.executor.execute
+
+    def switched(root, model, manifest, output, **kw):
+        proof = execute(root, model, manifest, output, **kw)
+        if model == "spotiflow":
+            if fault == "other_field":
+                proof["item_id"] = "sample-1"
+            elif fault == "other_device":
+                proof["instrument_sha256"] = "b" * 64
+            elif fault == "lost_r1":
+                (output.parent / "r1/proof.json").unlink()
+            else:
+                (manifest.parent / "fitc.npy").unlink()
+            (output / "proof.json").write_text(json.dumps(proof))
+        return proof
+
+    monkeypatch.setattr(queue.executor, "execute", switched)
+    with pytest.raises((ValueError, FileNotFoundError)):
+        queue.run(*args, physical=True)
+    state = json.loads((args[-1] / "queue.json").read_bytes())["queue"]
+    assert state["intent"]["model"] == "spotiflow" and state["arrivals"][0]["status"] == "ready"
+    for option in ("reconcile", "resume"):
+        with pytest.raises((ValueError, FileNotFoundError)):
+            queue.run(*args, physical=True, **{option: True})
+    assert len(calls) == 2
+
+
+def test_partial_intake_never_counts_as_dispatch(replay, monkeypatch):
+    args, calls = replay
+    original = queue.intake._inspect
+    staged = []
+
+    def stop(visit, names, folder, destination):
+        staged.append(folder.parent)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(queue.intake, "_inspect", stop)
+    with pytest.raises(KeyboardInterrupt):
+        queue.run(*args)
+    assert not calls
+    # Simulate the abandoned partial folder after a hard process exit.
+    partial = staged[0] / ".intake-abandoned"
+    partial.mkdir()
+    (partial / "fitc.npy").write_bytes(b"partial")
+    monkeypatch.setattr(queue.intake, "_inspect", original)
+    assert queue.run(*args, resume=True, stop_after_arrival=1)["pairs"] == 1
+    assert len(calls) == 2 and (partial / "fitc.npy").read_bytes() == b"partial"
+
+
+def test_interruption_after_release_of_second_job(replay, monkeypatch):
+    args, calls = replay
+    execute = queue.executor.execute
+
+    def interrupt(*a, **kw):
+        proof = execute(*a, **kw)
+        if a[1] == "spotiflow":
+            raise KeyboardInterrupt
+        return proof
+
+    monkeypatch.setattr(queue.executor, "execute", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        queue.run(*args, physical=True)
+    saved = queue.run(*args, physical=True, verify_only=True)
+    assert saved["pending_dispatch"] == {"arrival": 1, "model": "spotiflow"}
+    assert saved["pairs"] == 0 and saved["uploads"] == 1
+    assert queue.run(*args, physical=True, reconcile=True)["pairs"] == 1
+    with pytest.raises(ValueError, match="No interrupted"):
+        queue.run(*args, physical=True, reconcile=True)
+    assert queue.run(*args, physical=True, verify_pair=1)["verified_replies"] == 2
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_timings_exclude_restarts_and_count_switch_directions(replay, monkeypatch, paused):
+    import hashlib
+
+    args, calls = replay
+    execute = queue.executor.execute
+
+    def timed(root, model, manifest, output, **kw):
+        proof = execute(root, model, manifest, output, **kw)
+        folder = output / "transport"
+        folder.mkdir()
+        raw = json.dumps(dict(load_ms=len(calls), rows=[dict(send_receive_ms=0.5)])).encode()
+        (folder / "receipt.json").write_bytes(raw)
+        proof["transport_receipt_sha256"] = hashlib.sha256(raw).hexdigest()
+        (output / "proof.json").write_text(json.dumps(proof))
+        return proof
+
+    monkeypatch.setattr(queue.executor, "execute", timed)
+    if paused:
+        queue.run(*args, physical=True, stop_after_job=1)
+    queue.run(*args, physical=True, resume=paused)
+    if paused:
+        with pytest.raises(ValueError, match="uninterrupted"):
+            queue.run(*args, physical=True, timing_report=True)
+    else:
+        report = queue.run(*args, physical=True, timing_report=True)["timings"]
+        assert report["acquisition_ms"]["n"] == 4
+        assert report["by_model"]["r1"]["load_ms"]["median"] == 4
+        assert report["completion_interval_ms"]["r1_to_spotiflow"]["n"] == 4
+        assert report["completion_interval_ms"]["spotiflow_to_r1"]["n"] == 3
+        assert report["acquisitions_per_second"] == 4000 / report["window_ms"]
+    assert len(calls) == 8

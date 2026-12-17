@@ -65,12 +65,56 @@ as well as the verdict, since a partial queue can be internally consistent.
 - The journal digest and saved file hashes detect accidental changes. They
   cannot establish current device ownership or detect a coordinated rewrite.
 
-## Experimental physical path
+## Require both assays for one delivery
 
-`--execute` explicitly selects a separate physical run and must be repeated
-for that run's later operations. Verification and reconciliation never
-dispatch. The serial executor requires one authenticated request, reply,
-upload and verified release per assay before proceeding. This version
-alternates models and releases each session, so a full physical replay would
-require 22 uploads. The queue's device path has simulated test coverage only.
-Keep it separate from the independently exercised resident Spotiflow sequence.
+For a read-only check on arrival 1, use `python @q --verify-pair 1`.
+The number is the **one-based schedule position**, including missed visits.
+This check reopens the journal, authenticates staged FITC, DAPI and mask
+files against the schedule, and requires both model receipts for the same
+field, source, well and FITC. The mask and target label belong to Spotiflow.
+Each physical job needs its own request, session, upload, reply and verified
+release on the same instrument and firmware. The queue rechecks both exports
+when committing the second job. A missing partner, missed arrival, altered
+receipt or unresolved dispatch returns 3. `verify-session` can independently
+verify a single session. `--verify-only` can verify an unfinished checkpoint.
+Neither verdict alone establishes a complete pair.
+
+## Physical runs from the development checkout
+
+Only use a free, registered KL720 and an already preflighted panel. Choose a
+fresh output and rebuild `$q` for physical work. To limit the first run to
+one field, run `python @q --execute --stop-after-arrival 1`. Check with
+`python @q --execute --verify-pair 1`. The pair verdict must be
+`physical_verified`. Offline pairs are labelled `inputs_verified`.
+The request, session and receipt digests are listed under `pair.assays`.
+
+Repeat `--execute` to identify physical mode when reopening a physical
+queue. Verification, reconciliation and timing reports never dispatch.
+Totals include committed jobs only. When `pending_dispatch` is present,
+the outstanding request may already have reached the instrument. After
+checking ownership, `python @q --execute --reconcile` accepts only an
+already complete result, including the launcher, authenticated transport,
+export and shutdown. If successful, continue to the intended boundary
+with `python @q --execute --resume --stop-after-arrival 1` for field 1.
+A missing proof requires investigation. Never delete an intent to retry.
+
+## Measure a continuous replay
+
+From another fresh output, a full `python @q --execute` alternates the two
+qualified models on 11 fields. It releases the previous session before
+starting the next. Expect 22 uploads, 22 replies and 21 model transitions.
+Use `python @q --execute --timings` to recheck the saved evidence. Only a
+complete physical run in one invocation with no retries, reconciliation or
+missed deliveries beyond the scheduled omission is eligible.
+
+- The measurement window starts at the first arrival and ends after the last
+  pair recheck, before the final journal write. Each field spans intake through
+  both verified jobs. The simulated clock creates no wall-clock delays.
+- Job service starts before the dispatch intent is saved. It includes startup,
+  upload, processing, export, release and verification. Spotiflow also includes
+  the final pair check. The SDK model load and USB send/receive are reported
+  separately and overlap the service interval.
+- Completion intervals group consecutive verified jobs by switch direction.
+  Spotiflow to R1 includes intake of the next field. The first load has no
+  predecessor. Intervals measure end-to-end delivery cadence. They include work beyond
+  model switching. They give no silicon occupancy or energy measurement.
