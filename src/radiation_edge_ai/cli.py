@@ -292,6 +292,24 @@ def build_parser() -> argparse.ArgumentParser:
     verify_many.add_argument("paths", nargs="+", type=Path)
     verify_many.add_argument("--json", action="store_true")
 
+    queue = subparsers.add_parser(
+        "acquisition-queue", allow_abbrev=False, help="replay scheduled NASA acquisitions, offline by default"
+    )
+    for option in ("schedule", "inputs", "data-root", "out"):
+        queue.add_argument("--" + option, type=Path, required=True)
+    queue.add_argument("--capacity", type=int, default=2, help="maximum pending acquisition pairs")
+    queue.add_argument("--execute", action="store_true", help="explicit physical KL720 execution instead of preflight")
+    queue.add_argument("--resume", action="store_true", help="verify completed jobs and continue")
+    action = queue.add_mutually_exclusive_group()
+    action.add_argument("--intake-only", action="store_true", help="stage inputs up to capacity without dispatch")
+    action.add_argument("--verify-only", action="store_true", help="recheck existing queue evidence without dispatch")
+    action.add_argument("--reconcile", action="store_true", help="verify and commit one interrupted job without dispatch")
+    action.add_argument("--timings", action="store_true", help="audit one continuous physical replay without dispatch")
+    action.add_argument("--verify-pair", type=int, metavar="N",
+                        help="require both assays for one arrival (one-based), without dispatch")
+    queue.add_argument("--stop-after-arrival", type=int, help="pause after arrival N, including missed visits")
+    queue.add_argument("--stop-after-job", type=int, help="pause after N verified assay jobs")
+
     session = subparsers.add_parser(
         "verify-session",
         help="check saved KL720 result folders from model load through the last supplied reply",
@@ -772,6 +790,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:  # noqa: UP045
                 print("Component proxies are not DNA-fiber identities")
                 print("Biological equivalence evaluated: NO")
             return 0
+
+        if args.command == "acquisition-queue":
+            from .acquisition_queue import run as run_queue
+
+            try:
+                report = run_queue(
+                    args.schedule, args.inputs, args.data_root, args.out, physical=args.execute,
+                    capacity=args.capacity, resume=args.resume, intake_only=args.intake_only,
+                    verify_only=args.verify_only, verify_pair=args.verify_pair, reconcile=args.reconcile,
+                    timing_report=args.timings,
+                    stop_after_arrival=args.stop_after_arrival, stop_after_job=args.stop_after_job,
+                )
+            except (OSError, ValueError, KeyError, TypeError, RuntimeError, IndexError, AttributeError) as exc:
+                print(f"Queue halted: {exc}", file=sys.stderr)
+                return 3
+            _dump_json(report)
+            return 3 if report["needs_reconciliation"] else 0
 
         if args.command == "verify-session":
             from .research_session_audit import describe, verify_session
